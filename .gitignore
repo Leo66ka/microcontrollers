@@ -1,0 +1,11 @@
+# macOS Finder
+.DS_Store
+
+# Flutter / Dart build output
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Android Gradle cache
+.gradle/
