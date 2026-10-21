@@ -39,6 +39,7 @@
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/esp_bootloader_format/libesp_bootloader_format.a
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/esp_mm/libesp_mm.a
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/esp_gdbstub/libesp_gdbstub.a
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/ulp/libulp.a
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/driver/libdriver.a
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/esp_driver_pcnt/libesp_driver_pcnt.a
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/esp_driver_gptimer/libesp_driver_gptimer.a
@@ -160,6 +161,7 @@
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/rt/librt.a
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/spiffs/libspiffs.a
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/touch_element/libtouch_element.a
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/ulp/libulp.a
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/usb/libusb.a
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/wifi_provisioning/libwifi_provisioning.a
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/json/libjson.a

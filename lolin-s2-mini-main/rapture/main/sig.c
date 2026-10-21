@@ -8,6 +8,7 @@
 #include "nvs.h"
 #include "fx.h"
 #include "io.h"
+#include "mod.h"
 #include "sig.h"
 
 static const char *TAG = "sig";
@@ -56,7 +57,7 @@ static void save_manual(void)
     man_t m[CFG_MAX_SIGNALS];
     int n = 0;
     for (int i = 0; c && i < c->nsignals; i++) {
-        if (c->signals[i].src != SRC_MANUAL && c->signals[i].src != SRC_MODULE) continue;
+        if (c->signals[i].src != SRC_MANUAL) continue;
         memset(&m[n], 0, sizeof(m[n]));
         strncpy(m[n].id, c->signals[i].id, sizeof(m[n].id) - 1);
         m[n].v = s_manual[i];
@@ -79,8 +80,11 @@ static void eval(const cfg_t *c)
         bool on = s_on[i];
         switch (s->src) {
         case SRC_MANUAL:
-        case SRC_MODULE:
             v = s_manual[i];
+            on = v != 0;
+            break;
+        case SRC_MODULE:
+            v = mod_out(s->src_mod, s->src_out);
             on = v != 0;
             break;
         case SRC_PIN: {
@@ -178,6 +182,7 @@ static void sig_task(void *arg)
     while (1) {
         vTaskDelayUntil(&last, pdMS_TO_TICKS(TICK_MS));
         io_poll(TICK_MS);
+        mod_tick(TICK_MS);
         xSemaphoreTake(s_lock, portMAX_DELAY);
         if (s_cfg) {
             eval(s_cfg);
@@ -232,8 +237,8 @@ const char *sig_set(const char *id, float value)
     }
     if (k < 0) {
         err = "no such signal";
-    } else if (s_cfg->signals[k].src != SRC_MANUAL && s_cfg->signals[k].src != SRC_MODULE) {
-        err = "this signal comes from a pin or another signal";
+    } else if (s_cfg->signals[k].src != SRC_MANUAL) {
+        err = "this signal comes from a pin, a module or another signal";
     } else {
         if (!s_cfg->signals[k].is_value) value = value != 0;
         if (s_manual[k] != value) {
@@ -261,7 +266,7 @@ cJSON *sig_json(void)
         cJSON_AddStringToObject(o, "unit", s->unit);
         cJSON_AddStringToObject(o, "kind", s->is_value ? "value" : "bool");
         cJSON_AddStringToObject(o, "src", SRC_NAMES[s->src]);
-        cJSON_AddBoolToObject(o, "settable", s->src == SRC_MANUAL || s->src == SRC_MODULE);
+        cJSON_AddBoolToObject(o, "settable", s->src == SRC_MANUAL);
         cJSON_AddBoolToObject(o, "show", s->show);
         cJSON_AddNumberToObject(o, "decimals", s->decimals);
         double m = pow(10, s->decimals);

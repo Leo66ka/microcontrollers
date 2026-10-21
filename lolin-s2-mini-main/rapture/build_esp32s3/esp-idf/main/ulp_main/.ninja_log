@@ -1,0 +1,24 @@
+# ninja log v7
+3	37	1792603895010666938	ulp_riscv.ld	c5f253476ec961c4
+3	37	1792603895010666938	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_riscv.ld	c5f253476ec961c4
+40	112	1792603895015672846	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/start.S.obj	f29c870e121b995e
+39	121	1792603895015465725	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/ulp_riscv_vectors.S.obj	2c0bc7b724d425b9
+42	151	1792603895018306047	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/ulp_riscv_lock.c.obj	fe19fa48d4628077
+45	228	1792603895020809001	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/ulp_riscv_touch.c.obj	35fa78ac5a211e0b
+43	231	1792603895018641083	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/ulp_riscv_print.c.obj	217762e379d7c474
+121	232	1792603895096812891	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/ulp_riscv_interrupt.c.obj	3c0c6a4a9d480675
+41	240	1792603895017157027	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/ulp_riscv_adc.c.obj	58094644d7e6e07c
+112	245	1792603895087926263	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/ulp_riscv_gpio.c.obj	3c9227859c8da622
+44	271	1792603895020076265	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/ulp_riscv_utils.c.obj	40877a2df58d7602
+43	320	1792603895019252072	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/ulp_riscv_i2c.c.obj	be1bf3855e5ea4da
+43	325	1792603895018488294	CMakeFiles/ulp_main.dir/Users/lev/esp/esp-idf-v5.5.6/components/ulp/ulp_riscv/ulp_core/ulp_riscv_uart.c.obj	edeb971dc8c413a0
+37	432	1792603895013518302	CMakeFiles/ulp_main.dir/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/main/ulp/main.c.obj	a8576326a3a364f3
+432	467	1792603895407773988	ulp_main.elf	d1177c18632554e3
+467	494	1792603895469800344	ulp_main.sym	e58766d228668ac
+467	494	1792603895469800344	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.sym	e58766d228668ac
+468	502	1792603895477145334	ulp_main.bin	c33887afe1db0f96
+468	502	1792603895477145334	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.bin	c33887afe1db0f96
+494	555	1792603895522267251	ulp_main.ld	9a364b176cc24c7f
+494	555	1792603895522267251	ulp_main.h	9a364b176cc24c7f
+494	555	1792603895522267251	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.ld	9a364b176cc24c7f
+494	555	1792603895522267251	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.h	9a364b176cc24c7f

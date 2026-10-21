@@ -6,7 +6,11 @@
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
+#include "esp_attr.h"
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_system.h"
+#include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "soc/soc_caps.h"
@@ -34,6 +38,13 @@ typedef struct {
 } pin_rt_t;
 
 static SemaphoreHandle_t s_lock;
+
+/* Outputs keep their level through a reboot / update: last logical level per GPIO
+ * in RTC memory, and the pad is held (gpio_hold) so it never glitches. */
+#define OUT_MAGIC 0x524F5554u   /* "ROUT" */
+static RTC_NOINIT_ATTR uint32_t s_out_magic;
+static RTC_NOINIT_ATTR uint64_t s_out_level;
+static bool s_warm;
 static const cfg_t *s_cfg;
 static pin_rt_t s_rt[CFG_MAX_PINS];
 static adc_oneshot_unit_handle_t s_adc[2];
@@ -45,6 +56,12 @@ static uint8_t s_ledc_used;
 
 void io_init(void)
 {
+    esp_reset_reason_t r = esp_reset_reason();
+    s_warm = s_out_magic == OUT_MAGIC && r != ESP_RST_POWERON && r != ESP_RST_BROWNOUT && r != ESP_RST_UNKNOWN;
+    if (!s_warm) {
+        s_out_magic = OUT_MAGIC;
+        s_out_level = 0;
+    }
     s_lock = xSemaphoreCreateMutex();
     for (int i = 0; i < CFG_MAX_PINS; i++) memset(s_rt[i].ledc, -1, sizeof(s_rt[i].ledc));
 }
@@ -71,6 +88,7 @@ static void release(const pin_cfg_t *p, pin_rt_t *rt)
         rt->cali = NULL;
     }
     if (p->type == PIN_I2C) return;   /* the display task owns the bus */
+    if (p->type == PIN_OUT) s_out_level &= ~(1ULL << p->gpio[0]);
     for (int k = 0; k < p->ngpio; k++) {
         gpio_hold_dis(p->gpio[k]);
         gpio_reset_pin(p->gpio[k]);
@@ -133,11 +151,17 @@ static void setup(const pin_cfg_t *p, pin_rt_t *rt)
         break;
     }
     case PIN_OUT: {
+        /* after a warm reboot: the level it had (a load stays on), else its initial level */
+        bool on = s_warm ? (s_out_level >> p->gpio[0]) & 1 : p->init;
+        int lvl = (on ? 1 : 0) ^ (p->active_low ? 1 : 0);
+        gpio_set_level(p->gpio[0], lvl);   /* register first: the pad may still be held */
         gpio_config_t io = {.pin_bit_mask = 1ULL << p->gpio[0], .mode = GPIO_MODE_OUTPUT};
-        gpio_set_level(p->gpio[0], (p->init ? 1 : 0) ^ (p->active_low ? 1 : 0));
         gpio_config(&io);
-        gpio_set_level(p->gpio[0], (p->init ? 1 : 0) ^ (p->active_low ? 1 : 0));
-        rt->on = p->init;
+        gpio_set_level(p->gpio[0], lvl);
+        gpio_hold_en(p->gpio[0]);
+        rt->on = on;
+        if (on) s_out_level |= 1ULL << p->gpio[0];
+        else s_out_level &= ~(1ULL << p->gpio[0]);
         break;
     }
     case PIN_PWM:
@@ -261,7 +285,12 @@ void io_out(int pin, bool on)
 {
     if (!ok_pin(pin, PIN_OUT) || s_rt[pin].on == on) return;
     s_rt[pin].on = on;
-    gpio_set_level(s_cfg->pins[pin].gpio[0], (on ? 1 : 0) ^ (s_cfg->pins[pin].active_low ? 1 : 0));
+    int g = s_cfg->pins[pin].gpio[0];
+    if (on) s_out_level |= 1ULL << g;
+    else s_out_level &= ~(1ULL << g);
+    gpio_hold_dis(g);
+    gpio_set_level(g, (on ? 1 : 0) ^ (s_cfg->pins[pin].active_low ? 1 : 0));
+    gpio_hold_en(g);
 }
 
 void io_pwm(int pin, float duty)

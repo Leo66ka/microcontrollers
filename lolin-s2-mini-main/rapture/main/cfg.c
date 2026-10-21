@@ -10,6 +10,8 @@
 #include "cfg.h"
 #include "fx.h"
 #include "io.h"
+#include "mod.h"
+#include "migrate.h"
 #include "sig.h"
 #include "store.h"
 
@@ -213,6 +215,7 @@ static void free_cfg(cfg_t *c)
 {
     if (!c) return;
     for (int i = 0; i < c->nimages; i++) free(c->images[i].px);
+    for (int i = 0; i < c->nmods; i++) cJSON_Delete(c->mods[i].p);
     free(c);
 }
 
@@ -349,6 +352,40 @@ static const char *parse_pins(cJSON *arr, cfg_t *c)
     return NULL;
 }
 
+static const char *parse_modules(cJSON *arr, cfg_t *c)
+{
+    cJSON *it;
+    cJSON_ArrayForEach(it, arr) {
+        if (c->nmods >= MOD_MAX) FAIL("too many modules (max %d)", MOD_MAX);
+        mod_cfg_t *m = &c->mods[c->nmods];
+        memset(m, 0, sizeof(*m));
+        jstr(it, "id", m->id, sizeof(m->id), "");
+        if (!m->id[0]) snprintf(m->id, sizeof(m->id), "m%d", c->nmods + 1);
+        for (int k = 0; k < c->nmods; k++) if (!strcmp(c->mods[k].id, m->id)) FAIL("module id \"%s\" twice", m->id);
+        jstr(it, "name", m->name, sizeof(m->name), m->id);
+        jstr(it, "icon", m->icon, sizeof(m->icon), "");
+        cJSON *t = cJSON_GetObjectItem(it, "type");
+        int ti = cJSON_IsString(t) ? mod_type_parse(t->valuestring) : -1;
+        if (ti < 0) FAIL("%s: unknown module type", m->name);
+        m->type = (mod_type_t)ti;
+        m->p = cJSON_Duplicate(it, true);
+        c->nmods++;
+        /* pins driven by the module itself (pump_guard ULP) must be free */
+        int g[8];
+        int n = mod_owned_gpios(m, g, 8);
+        for (int k = 0; k < n; k++) {
+            if (!board_pin_exists(g[k])) FAIL("%s: GPIO%d is not on the board", m->name, g[k]);
+            if (pin_index_in(c, g[k]) >= 0) FAIL("%s: GPIO%d is already a pin of the preset", m->name, g[k]);
+            for (int o = 0; o < c->nmods - 1; o++) {
+                int g2[8];
+                int n2 = mod_owned_gpios(&c->mods[o], g2, 8);
+                for (int q = 0; q < n2; q++) if (g2[q] == g[k]) FAIL("GPIO%d used by %s and %s", g[k], c->mods[o].name, m->name);
+            }
+        }
+    }
+    return NULL;
+}
+
 static const char *const SRC_STR[] = {"manual", "pin", "signal", "module"};
 static const char *const OP_STR[] = {"same", "not", "gt", "lt", "scale"};
 
@@ -405,6 +442,16 @@ static const char *parse_signals(cJSON *arr, cfg_t *c)
             s->hyst = (float)fmax(0, jnum(src, "hyst", 0));
             if (s->op == OP_SCALE || s->op == OP_SAME) s->is_value = s->is_value || c->signals[k].is_value;
             if (s->op == OP_GT || s->op == OP_LT || s->op == OP_NOT) s->is_value = false;
+        } else if (s->src == SRC_MODULE) {
+            cJSON *mid = cJSON_GetObjectItem(src, "module"), *out = cJSON_GetObjectItem(src, "out");
+            int k = -1;
+            for (int m = 0; m < c->nmods && cJSON_IsString(mid); m++) if (!strcmp(c->mods[m].id, mid->valuestring)) k = m;
+            if (k < 0) FAIL("%s: source module not found", s->name);
+            int o = cJSON_IsString(out) ? mod_out_index(c->mods[k].type, out->valuestring) : -1;
+            if (o < 0) FAIL("%s: module %s has no output \"%s\"", s->name, c->mods[k].name, cJSON_IsString(out) ? out->valuestring : "?");
+            s->src_mod = (uint8_t)k;
+            s->src_out = (uint8_t)o;
+            s->is_value = mod_out_is_value(c->mods[k].type, o);
         }
         cJSON *binds = cJSON_GetObjectItem(it, "bind"), *b;
         cJSON_ArrayForEach(b, binds) {
@@ -454,7 +501,9 @@ static const char *parse(cJSON *j, cfg_t *c)
     s_parsing = c;
     const char *e = parse_images(cJSON_GetObjectItem(j, "images"), c);
     if (!e) e = parse_pins(cJSON_GetObjectItem(j, "pins"), c);
+    if (!e) e = parse_modules(cJSON_GetObjectItem(j, "modules"), c);
     if (!e) e = parse_signals(cJSON_GetObjectItem(j, "signals"), c);
+    for (int i = 0; !e && i < c->nmods; i++) e = mod_check(c, i);
     if (!e) {
         /* strip base effects may show a signal: parse them again now that signals exist */
         cJSON *it;
@@ -517,15 +566,17 @@ const char *cfg_set_json(cJSON *preset, bool save)
     /* stop the signal and LED tasks, swap the hardware, start them on the new preset */
     sig_pause();
     fx_pause();
+    mod_pause();
     s_cfg = c;
     s_json = cJSON_Duplicate(preset, true);
     io_apply(old, c);
+    mod_apply(c);   /* resumes */
     sig_apply(c);   /* resumes */
     fx_apply(c);    /* resumes */
     xSemaphoreGive(s_lock);
     free_cfg(old);
     cJSON_Delete(old_json);
-    ESP_LOGI(TAG, "preset applied: %d pins, %d signals, %d images", c->npins, c->nsignals, c->nimages);
+    ESP_LOGI(TAG, "preset applied: %d pins, %d modules, %d signals, %d images", c->npins, c->nmods, c->nsignals, c->nimages);
     return NULL;
 }
 
@@ -556,6 +607,7 @@ void cfg_init(void)
 {
     s_lock = xSemaphoreCreateMutex();
     io_init();
+    mod_init();
     sig_init();
     fx_init();
     size_t len = 0;
@@ -564,11 +616,36 @@ void cfg_init(void)
     free(txt);
     const char *e = j ? cfg_set_json(j, false) : "no preset stored";
     if (e) {
-        ESP_LOGW(TAG, "%s: using the default preset", e);
+        ESP_LOGW(TAG, "%s", e);
         cJSON_Delete(j);
-        j = default_preset();
-        e = cfg_set_json(j, false);
-        if (e) ESP_LOGE(TAG, "default preset: %s", e);
+        j = NULL;
+        /* 1. this board ran pump_controller / zap_wizzarding: take its settings over */
+        uint8_t manual[8];
+        bool zap = false;
+        cJSON *mig = migrate_old_settings(manual, &zap);
+        if (mig) {
+            if (zap) migrate_seed_channels(manual);
+            e = cfg_set_json(mig, true);
+            if (e) ESP_LOGE(TAG, "taking over the old settings failed: %s", e);
+            cJSON_Delete(mig);
+        }
+        /* 2. a preset built into this program (exported from the app), 3. the bare default */
+        if (e) {
+            extern const char preset_json_start[] asm("_binary_preset_json_start");
+            j = cJSON_Parse(preset_json_start);   /* text file: NUL-terminated */
+            if (j && cJSON_GetArraySize(j) > 0) {
+                e = cfg_set_json(j, true);
+                if (e) ESP_LOGE(TAG, "built-in preset: %s", e);
+                else ESP_LOGI(TAG, "started with the program's built-in preset");
+            }
+            cJSON_Delete(j);
+            j = NULL;
+        }
+        if (e) {
+            j = default_preset();
+            e = cfg_set_json(j, false);
+            if (e) ESP_LOGE(TAG, "default preset: %s", e);
+        }
     }
     cJSON_Delete(j);
 }

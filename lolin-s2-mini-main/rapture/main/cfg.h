@@ -39,6 +39,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "cJSON.h"
+#include "mod.h"
 
 #define CFG_MAX_PINS    32
 #define CFG_MAX_SIGNALS 32
@@ -128,6 +129,7 @@ typedef struct {
     src_type_t src;
     uint8_t  src_pin;       /* SRC_PIN: index in cfg.pins */
     uint8_t  src_sig;       /* SRC_SIGNAL: index in cfg.signals */
+    uint8_t  src_mod, src_out;   /* SRC_MODULE: module index + its output */
     src_op_t op;
     float    k, hyst;       /* op threshold / scale factor */
     float    init;
@@ -141,11 +143,12 @@ typedef struct {
     uint8_t *px;            /* w*h*3 RGB */
 } img_t;
 
-typedef struct {
-    uint8_t   npins, nsignals, nimages;
+typedef struct cfg {
+    uint8_t   npins, nsignals, nimages, nmods;
     pin_cfg_t pins[CFG_MAX_PINS];
     sig_cfg_t signals[CFG_MAX_SIGNALS];
     img_t     images[CFG_MAX_IMAGES];
+    mod_cfg_t mods[MOD_MAX];
 } cfg_t;
 
 void cfg_init(void);                  /* load from the store (or the default preset) and apply */

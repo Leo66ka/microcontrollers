@@ -861,6 +861,7 @@
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/touch_element/CMakeFiles/install.dir
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/touch_element/CMakeFiles/install/local.dir
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/touch_element/CMakeFiles/install/strip.dir
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/ulp/CMakeFiles/__idf_ulp.dir
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/ulp/CMakeFiles/edit_cache.dir
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/ulp/CMakeFiles/rebuild_cache.dir
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/ulp/CMakeFiles/list_install_components.dir
@@ -903,6 +904,8 @@
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/espressif__mdns/CMakeFiles/install/local.dir
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/espressif__mdns/CMakeFiles/install/strip.dir
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/CMakeFiles/__idf_main.dir
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/CMakeFiles/ulp_main.dir
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/CMakeFiles/ulp_main_artifacts.dir
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/CMakeFiles/edit_cache.dir
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/CMakeFiles/rebuild_cache.dir
 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/CMakeFiles/list_install_components.dir

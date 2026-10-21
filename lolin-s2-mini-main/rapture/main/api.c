@@ -30,6 +30,7 @@
 #include "display.h"
 #include "fx.h"
 #include "io.h"
+#include "mod.h"
 #include "net.h"
 #include "ota.h"
 #include "serial_api.h"
@@ -47,6 +48,7 @@ static cJSON *status_json(void)
     cJSON_AddStringToObject(o, "preset", cJSON_IsString(nm) ? nm->valuestring : "");
     cJSON_Delete(p);
     cJSON_AddItemToObject(o, "signals", sig_json());
+    cJSON_AddItemToObject(o, "modules", mod_status_json());
     cJSON_AddItemToObject(o, "pins", io_state_json());
     cJSON_AddNumberToObject(o, "time", clock_valid() ? (double)time(NULL) : 0);
     cJSON_AddNumberToObject(o, "usb", serial_api_usb_state());
@@ -163,6 +165,7 @@ static bool r_out(int g)
     return r_any(g);
 }
 static bool r_adc(int g) { return r_any(g) && board_pin_adc(g) > 0; }
+static bool r_ulp(int g) { return r_any(g) && board_pin_is_rtc(g); }
 
 static void add_role(cJSON *roles, const char *k, bool (*ok)(int))
 {
@@ -185,6 +188,11 @@ static cJSON *hw_json(void)
             board_add_use(used, p->gpio[k] == 0 ? -1 : p->gpio[k], pin_type_str(p->type), label);
         }
     }
+    for (int i = 0; c && i < c->nmods; i++) {   /* pins the modules drive themselves */
+        int g[8];
+        int n = mod_owned_gpios(&c->mods[i], g, 8);
+        for (int k = 0; k < n; k++) board_add_use(used, g[k], "module", c->mods[i].name);
+    }
     cJSON *o = board_pins_json(used);
     cJSON *roles = cJSON_AddObjectToObject(o, "roles");
     add_role(roles, "in", r_in);
@@ -195,6 +203,7 @@ static cJSON *hw_json(void)
     add_role(roles, "adc", r_adc);
     add_role(roles, "i2c", r_out);
     add_role(roles, "uart", r_out);
+    add_role(roles, "ulp", r_ulp);
     cJSON *lim = cJSON_AddObjectToObject(o, "limits");
     cJSON_AddNumberToObject(lim, "pins", CFG_MAX_PINS);
     cJSON_AddNumberToObject(lim, "signals", CFG_MAX_SIGNALS);
@@ -204,6 +213,7 @@ static cJSON *hw_json(void)
     cJSON_AddNumberToObject(lim, "pwm_channels", CFG_MAX_LEDC);
     cJSON_AddNumberToObject(lim, "leds_per_strip", CFG_MAX_LEDS);
     cJSON_AddItemToObject(o, "effects", fx_list_json());
+    cJSON_AddItemToObject(o, "modules", mod_catalog_json());
     return o;
 }
 
@@ -303,6 +313,15 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
         const char *e = sig_set(id->valuestring, val);
         if (e) { *err = e; return NULL; }
         return cJSON_CreateString("ok");
+    }
+
+    /* ---- modules: mod {module, action, ...args} */
+    if (!strcmp(cmd, "mod")) {
+        cJSON *m = cJSON_GetObjectItem(req, "module"), *a = cJSON_GetObjectItem(req, "action");
+        if (!cJSON_IsString(m) || !cJSON_IsString(a)) { *err = "module and action required"; return NULL; }
+        const char *e = mod_cmd(m->valuestring, a->valuestring, req);
+        if (e) { *err = e; return NULL; }
+        return mod_status_json();
     }
 
     /* ---- LEDs (live, not saved: save an effect into the preset to keep it) */

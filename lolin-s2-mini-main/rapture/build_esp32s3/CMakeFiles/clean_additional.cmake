@@ -16,9 +16,11 @@ if("${CONFIG}" STREQUAL "" OR "${CONFIG}" STREQUAL "")
   "flasher_args.json"
   "ldgen_libraries"
   "ldgen_libraries.in"
+  "preset.json.S"
   "project_elf_src_esp32s3.c"
   "rapture.bin"
   "rapture.map"
+  "ulp_main.bin.S"
   "x509_crt_bundle.S"
   )
 endif()
