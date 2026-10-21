@@ -13,6 +13,9 @@ import '../link/link.dart';
 import '../models.dart';
 import 'programs_page.dart';
 import 'pins_card.dart';
+import 'rapture/led_studio.dart';
+import 'rapture/preset_editor.dart';
+import 'rapture/signals_panel.dart';
 import 'signal_card.dart';
 import 'widgets.dart';
 import 'zap_view.dart';
@@ -78,7 +81,24 @@ class _DeviceViewState extends State<DeviceView> {
         builder: (context, box) {
           final two = box.maxWidth >= 1100;
           // The program on the controller decides the cards (hub for all programs).
-          final left = d.isZap
+          // strips / matrices of a modular board: one studio each
+          final strips = [
+            for (final p in (d.preset?['pins'] as List? ?? const []))
+              if (p is Map && p['type'] == 'ws2812') gpiosOf(p).first,
+          ];
+          final left = d.isRapture
+              ? [
+                  _header(context),
+                  SignalsPanel(device: d, run: _run),
+                  for (final g in strips)
+                    LedStudioCard(
+                      key: ValueKey('studio$g'),
+                      device: d,
+                      gpio: g,
+                      run: _run,
+                    ),
+                ]
+              : d.isZap
               ? [
                   _header(context),
                   ZapPowerCard(device: d),
@@ -93,12 +113,14 @@ class _DeviceViewState extends State<DeviceView> {
                   _ulpCard(context),
                 ];
           final right = [
-            if (d.isZap) ...[
+            if (d.isRapture)
+              PresetEditorCard(device: d, run: _run)
+            else if (d.isZap) ...[
               ZapPowerSettingsCard(device: d, run: _run),
               InverterSettingsCard(device: d, run: _run),
             ] else
               _ConfigCard(device: d, run: _run),
-            PinsCard(device: d, run: _run),
+            if (!d.isRapture) PinsCard(device: d, run: _run),
             _DisplayCard(device: d, run: _run),
             SignalCard(device: d),
             _wifiCard(context),
@@ -1604,7 +1626,11 @@ class _DisplayCardState extends State<_DisplayCard> {
             const SizedBox(height: 8),
             Text('Будить экран, когда:', style: t.textTheme.bodyMedium),
             for (final w in wakeEvents.where(
-              (w) => d.isZap ? zapWake.contains(w.$1) : !zapWake.contains(w.$1),
+              (w) => d.isRapture
+                  ? false
+                  : d.isZap
+                  ? zapWake.contains(w.$1)
+                  : !zapWake.contains(w.$1),
             ))
               CheckboxListTile(
                 dense: true,

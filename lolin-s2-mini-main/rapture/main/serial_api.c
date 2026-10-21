@@ -1,0 +1,233 @@
+/*
+ * USB link (TinyUSB CDC-ACM): logs + JSON API over the USB cable.
+ *
+ * We use our own USB stack instead of the ROM USB console, because the ROM
+ * console reboots the chip whenever the host drops RTS (e.g. when a port is
+ * closed) and loses output after reconnects.
+ *
+ * Protocol: the host writes one JSON object per line; the reply is one line
+ * starting with "@TOR ". Every other line is a log line.
+ *
+ * Flashing: opening the port at 1200 baud (or the "bootloader" API command)
+ * reboots into the ROM download mode, see flash.sh.
+ */
+#include <stdio.h>
+#include <stdarg.h>
+#include <string.h>
+#include <stdlib.h>
+#include "esp_log.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "freertos/queue.h"
+#include "soc/rtc_cntl_reg.h"
+#include "tinyusb.h"
+#include "tinyusb_default_config.h"
+#include "tinyusb_cdc_acm.h"
+#include "api.h"
+#include "serial_api.h"
+
+#define LINE_MAX_LEN (64 * 1024)   /* a whole preset with images fits; grown on demand */
+#define CDC          TINYUSB_CDC_ACM_0
+
+static SemaphoreHandle_t s_tx_lock;
+static QueueHandle_t s_lines;          /* char* lines (malloc'd) from the host */
+static char *s_rx_line;
+static size_t s_rx_cap;
+static size_t s_rx_len;
+static bool s_rx_overflow;
+
+/* ------------------------------------------------------------------ TX */
+
+static void usb_write(const char *data, size_t len)
+{
+    if (!tud_mounted()) return;
+    xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+    while (len > 0) {
+        size_t n = tinyusb_cdcacm_write_queue(CDC, (const uint8_t *)data, len);
+        if (n == 0) {
+            /* FIFO full: give the host a moment, then drop the rest */
+            if (tinyusb_cdcacm_write_flush(CDC, pdMS_TO_TICKS(20)) != ESP_OK) break;
+            n = tinyusb_cdcacm_write_queue(CDC, (const uint8_t *)data, len);
+            if (n == 0) break;
+        }
+        data += n;
+        len -= n;
+    }
+    tinyusb_cdcacm_write_flush(CDC, 0);
+    xSemaphoreGive(s_tx_lock);
+}
+
+/* Last log lines for the OLED ("I tag: message", without timestamp) */
+#define LOG_RING 4
+static char s_log_ring[LOG_RING][48];
+static int s_log_head;
+static char s_log_cur[48];
+static size_t s_log_cur_len;
+static portMUX_TYPE s_log_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static void log_capture(const char *s, size_t len)
+{
+    taskENTER_CRITICAL(&s_log_mux);
+    for (size_t i = 0; i < len; i++) {
+        char c = s[i];
+        if (c == '\n') {
+            s_log_cur[s_log_cur_len] = 0;
+            /* "I (12345) tag: msg" -> "I tag: msg" */
+            const char *line = s_log_cur;
+            char out[48];
+            const char *ts = strstr(line, ") ");
+            if (line[0] && line[1] == ' ' && line[2] == '(' && ts) {
+                snprintf(out, sizeof(out), "%c %s", line[0], ts + 2);
+            } else {
+                snprintf(out, sizeof(out), "%s", line);
+            }
+            if (out[0]) {
+                strcpy(s_log_ring[s_log_head], out);
+                s_log_head = (s_log_head + 1) % LOG_RING;
+            }
+            s_log_cur_len = 0;
+        } else if (c == '\033') {
+            /* skip ANSI colour codes: ESC [ ... m */
+            while (i + 1 < len && s[i] != 'm') i++;
+        } else if (c != '\r' && s_log_cur_len < sizeof(s_log_cur) - 1) {
+            s_log_cur[s_log_cur_len++] = c;
+        }
+    }
+    taskEXIT_CRITICAL(&s_log_mux);
+}
+
+int serial_api_last_logs(char out[][48], int max)
+{
+    if (max > LOG_RING) max = LOG_RING;
+    int n = 0;
+    taskENTER_CRITICAL(&s_log_mux);
+    for (int i = LOG_RING - max; i < LOG_RING; i++) {
+        const char *l = s_log_ring[(s_log_head + i) % LOG_RING];
+        if (l[0]) strcpy(out[n++], l);
+    }
+    taskEXIT_CRITICAL(&s_log_mux);
+    return n;
+}
+
+int serial_api_usb_state(void)
+{
+    if (!tud_mounted()) return 0;
+    return tud_cdc_n_connected(0) ? 2 : 1;
+}
+
+static int log_vprintf(const char *fmt, va_list args)
+{
+    char buf[256];
+    int n = vsnprintf(buf, sizeof(buf), fmt, args);
+    if (n < 0) return n;
+    size_t len = (size_t)n < sizeof(buf) ? (size_t)n : sizeof(buf) - 1;
+    log_capture(buf, len);
+    usb_write(buf, len);
+    return n;
+}
+
+/* ------------------------------------------------------------------ RX */
+
+static void on_rx(int itf, cdcacm_event_t *event)
+{
+    uint8_t buf[64];
+    size_t n = 0;
+    while (tinyusb_cdcacm_read(itf, buf, sizeof(buf), &n) == ESP_OK && n > 0) {
+        for (size_t i = 0; i < n; i++) {
+            char c = (char)buf[i];
+            if (c == '\r' || c == '\n') {
+                if (s_rx_len > 0 && !s_rx_overflow && s_rx_line) {
+                    s_rx_line[s_rx_len] = 0;
+                    char *line = strdup(s_rx_line);
+                    if (line && xQueueSend(s_lines, &line, 0) != pdTRUE) free(line);
+                }
+                s_rx_len = 0;
+                s_rx_overflow = false;
+            } else if (s_rx_len < LINE_MAX_LEN - 1) {
+                if (s_rx_len + 1 >= s_rx_cap) {
+                    size_t cap = s_rx_cap ? s_rx_cap * 2 : 1024;
+                    if (cap > LINE_MAX_LEN) cap = LINE_MAX_LEN;
+                    char *nb = realloc(s_rx_line, cap);
+                    if (!nb) { s_rx_overflow = true; continue; }
+                    s_rx_line = nb;
+                    s_rx_cap = cap;
+                }
+                s_rx_line[s_rx_len++] = c;
+            } else {
+                s_rx_overflow = true;
+            }
+        }
+    }
+}
+
+static void reboot_to_download_task(void *arg)
+{
+    vTaskDelay(pdMS_TO_TICKS(100));
+    serial_api_reboot_to_bootloader();
+}
+
+/* Arduino-style "1200 baud touch": host opens the port at 1200 -> bootloader */
+static void on_line_coding(int itf, cdcacm_event_t *event)
+{
+    if (event->line_coding_changed_data.p_line_coding->bit_rate == 1200) {
+        xTaskCreate(reboot_to_download_task, "to_dl", 2048, NULL, 10, NULL);
+    }
+}
+
+void serial_api_reboot_to_bootloader(void)
+{
+    ESP_LOGW("usb", "rebooting into ROM download mode for flashing (outputs are held)");
+    vTaskDelay(pdMS_TO_TICKS(50));
+    tinyusb_driver_uninstall();   /* host sees a clean disconnect */
+#if CONFIG_IDF_TARGET_ESP32S3
+    /* the S3 ROM download mode talks over the USB-Serial-JTAG: switch the USB PHY back to it */
+    CLEAR_PERI_REG_MASK(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_HW_USB_PHY_SEL);
+#endif
+    REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
+    esp_restart();
+}
+
+static void serial_task(void *arg)
+{
+    while (1) {
+        char *line;
+        if (xQueueReceive(s_lines, &line, portMAX_DELAY) != pdTRUE) continue;
+        if (line[0] == '{') {
+            char *out = api_handle(line, "usb");
+            if (out) {
+                size_t len = strlen(out);
+                char *msg = malloc(len + 8);
+                if (msg) {
+                    memcpy(msg, "\n@TOR ", 6);
+                    memcpy(msg + 6, out, len);
+                    msg[len + 6] = '\n';
+                    usb_write(msg, len + 7);
+                    free(msg);
+                }
+                free(out);
+            }
+        }
+        free(line);
+    }
+}
+
+void serial_api_start(void)
+{
+    s_tx_lock = xSemaphoreCreateMutex();
+    s_lines = xQueueCreate(8, sizeof(char *));
+
+    const tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG();
+    ESP_ERROR_CHECK(tinyusb_driver_install(&tusb_cfg));
+
+    const tinyusb_config_cdcacm_t acm = {
+        .cdc_port = CDC,
+        .callback_rx = on_rx,
+        .callback_line_coding_changed = on_line_coding,
+    };
+    ESP_ERROR_CHECK(tinyusb_cdcacm_init(&acm));
+
+    esp_log_set_vprintf(log_vprintf);   /* all ESP_LOG output goes to USB from now on */
+    xTaskCreate(serial_task, "serial_api", 6144, NULL, 5, NULL);
+}

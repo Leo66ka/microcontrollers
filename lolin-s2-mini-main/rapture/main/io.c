@@ -1,0 +1,317 @@
+#include <math.h>
+#include <string.h>
+#include "driver/gpio.h"
+#include "driver/ledc.h"
+#include "driver/rtc_io.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
+#include "esp_adc/adc_oneshot.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "soc/soc_caps.h"
+#include "io.h"
+
+static const char *TAG = "io";
+
+typedef struct {
+    /* in */
+    bool raw, stable;
+    uint16_t stable_ms;
+    /* out / pwm / rgb */
+    bool on;
+    float duty;
+    uint32_t rgb;
+    int8_t ledc[3];          /* LEDC channels, -1 none */
+    /* adc */
+    adc_unit_t unit;
+    adc_channel_t ch;
+    adc_cali_handle_t cali;
+    int mv;                  /* -1 = no reading yet */
+    float value;
+    /* ws2812 */
+    led_strip_handle_t strip;
+} pin_rt_t;
+
+static SemaphoreHandle_t s_lock;
+static const cfg_t *s_cfg;
+static pin_rt_t s_rt[CFG_MAX_PINS];
+static adc_oneshot_unit_handle_t s_adc[2];
+static uint32_t s_adc_ms;
+
+/* LEDC timers: one per frequency (4 timers), 10 bit duty */
+static uint32_t s_timer_freq[LEDC_TIMER_MAX];
+static uint8_t s_ledc_used;
+
+void io_init(void)
+{
+    s_lock = xSemaphoreCreateMutex();
+    for (int i = 0; i < CFG_MAX_PINS; i++) memset(s_rt[i].ledc, -1, sizeof(s_rt[i].ledc));
+}
+
+/* ------------------------------------------------------------------ release */
+
+static void release(const pin_cfg_t *p, pin_rt_t *rt)
+{
+    for (int k = 0; k < 3; k++) {
+        if (rt->ledc[k] >= 0) ledc_stop(LEDC_LOW_SPEED_MODE, (ledc_channel_t)rt->ledc[k], p->active_low ? 1 : 0);
+        rt->ledc[k] = -1;
+    }
+    if (rt->strip) {
+        led_strip_clear(rt->strip);
+        led_strip_del(rt->strip);
+        rt->strip = NULL;
+    }
+    if (rt->cali) {
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+        adc_cali_delete_scheme_curve_fitting(rt->cali);
+#else
+        adc_cali_delete_scheme_line_fitting(rt->cali);
+#endif
+        rt->cali = NULL;
+    }
+    if (p->type == PIN_I2C) return;   /* the display task owns the bus */
+    for (int k = 0; k < p->ngpio; k++) {
+        gpio_hold_dis(p->gpio[k]);
+        gpio_reset_pin(p->gpio[k]);
+    }
+}
+
+/* ------------------------------------------------------------------ set up */
+
+static int ledc_timer_for(uint32_t freq)
+{
+    for (int t = 0; t < LEDC_TIMER_MAX; t++) {
+        if (s_timer_freq[t] == freq) return t;
+    }
+    for (int t = 0; t < LEDC_TIMER_MAX; t++) {
+        if (!s_timer_freq[t]) {
+            ledc_timer_config_t tc = {.speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_10_BIT,
+                                      .timer_num = (ledc_timer_t)t, .freq_hz = freq, .clk_cfg = LEDC_AUTO_CLK};
+            if (ledc_timer_config(&tc) != ESP_OK) return 0;
+            s_timer_freq[t] = freq;
+            return t;
+        }
+    }
+    ESP_LOGW(TAG, "no free PWM timer for %u Hz: using %u Hz", (unsigned)freq, (unsigned)s_timer_freq[0]);
+    return 0;
+}
+
+static int ledc_attach(int gpio, uint32_t freq, bool invert)
+{
+    if (s_ledc_used >= LEDC_CHANNEL_MAX) return -1;
+    int ch = s_ledc_used++;
+    ledc_channel_config_t cc = {.gpio_num = gpio, .speed_mode = LEDC_LOW_SPEED_MODE, .channel = (ledc_channel_t)ch,
+                                .timer_sel = (ledc_timer_t)ledc_timer_for(freq), .duty = 0, .hpoint = 0,
+                                .flags.output_invert = invert};
+    if (ledc_channel_config(&cc) != ESP_OK) return -1;
+    return ch;
+}
+
+static void ledc_duty(int ch, float d)
+{
+    if (ch < 0) return;
+    if (d < 0) d = 0;
+    if (d > 1) d = 1;
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)ch, (uint32_t)lroundf(d * 1023));
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)ch);
+}
+
+static void setup(const pin_cfg_t *p, pin_rt_t *rt)
+{
+    for (int k = 0; k < p->ngpio; k++) {
+        if (rtc_gpio_is_valid_gpio(p->gpio[k])) rtc_gpio_deinit(p->gpio[k]);   /* e.g. left by a ULP program */
+        gpio_hold_dis(p->gpio[k]);
+    }
+    rt->mv = -1;
+    switch (p->type) {
+    case PIN_IN: {
+        gpio_config_t io = {.pin_bit_mask = 1ULL << p->gpio[0], .mode = GPIO_MODE_INPUT,
+                            .pull_up_en = p->pull == 1, .pull_down_en = p->pull == 2};
+        gpio_config(&io);
+        rt->raw = rt->stable = (gpio_get_level(p->gpio[0]) == (p->active_low ? 0 : 1));
+        break;
+    }
+    case PIN_OUT: {
+        gpio_config_t io = {.pin_bit_mask = 1ULL << p->gpio[0], .mode = GPIO_MODE_OUTPUT};
+        gpio_set_level(p->gpio[0], (p->init ? 1 : 0) ^ (p->active_low ? 1 : 0));
+        gpio_config(&io);
+        gpio_set_level(p->gpio[0], (p->init ? 1 : 0) ^ (p->active_low ? 1 : 0));
+        rt->on = p->init;
+        break;
+    }
+    case PIN_PWM:
+        rt->ledc[0] = (int8_t)ledc_attach(p->gpio[0], p->freq, p->active_low);
+        ledc_duty(rt->ledc[0], 0);
+        break;
+    case PIN_RGB:
+        for (int k = 0; k < 3; k++) {
+            rt->ledc[k] = (int8_t)ledc_attach(p->gpio[k], 5000, p->active_low);
+            ledc_duty(rt->ledc[k], 0);
+        }
+        break;
+    case PIN_ADC: {
+        if (adc_oneshot_io_to_channel(p->gpio[0], &rt->unit, &rt->ch) != ESP_OK) break;
+        if (!s_adc[rt->unit]) {
+            adc_oneshot_unit_init_cfg_t uc = {.unit_id = rt->unit};
+            if (adc_oneshot_new_unit(&uc, &s_adc[rt->unit]) != ESP_OK) break;
+        }
+        adc_oneshot_chan_cfg_t cc = {.atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
+        adc_oneshot_config_channel(s_adc[rt->unit], rt->ch, &cc);
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+        adc_cali_curve_fitting_config_t cal = {.unit_id = rt->unit, .chan = rt->ch, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
+        if (adc_cali_create_scheme_curve_fitting(&cal, &rt->cali) != ESP_OK) rt->cali = NULL;
+#else
+        adc_cali_line_fitting_config_t cal = {.unit_id = rt->unit, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
+        if (adc_cali_create_scheme_line_fitting(&cal, &rt->cali) != ESP_OK) rt->cali = NULL;
+#endif
+        break;
+    }
+    case PIN_WS2812: {
+        led_strip_config_t sc = {
+            .strip_gpio_num = p->gpio[0],
+            .max_leds = p->count,
+            .led_model = LED_MODEL_WS2812,
+            .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_RGB,   /* fx.c orders the bytes */
+        };
+        led_strip_rmt_config_t rc = {.clk_src = RMT_CLK_SRC_DEFAULT, .resolution_hz = 10 * 1000 * 1000,
+                                     .mem_block_symbols = 64};
+        if (led_strip_new_rmt_device(&sc, &rc, &rt->strip) != ESP_OK) {
+            ESP_LOGE(TAG, "LED strip on GPIO%d failed", p->gpio[0]);
+            rt->strip = NULL;
+        } else {
+            led_strip_clear(rt->strip);
+        }
+        break;
+    }
+    default:
+        break;   /* i2c: display.c, uart: modules */
+    }
+}
+
+void io_apply(const cfg_t *old, const cfg_t *nw)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (old) {
+        for (int i = 0; i < old->npins; i++) release(&old->pins[i], &s_rt[i]);
+    }
+    for (int i = 0; i < 2; i++) {
+        if (s_adc[i]) { adc_oneshot_del_unit(s_adc[i]); s_adc[i] = NULL; }
+    }
+    memset(s_timer_freq, 0, sizeof(s_timer_freq));
+    s_ledc_used = 0;
+    memset(s_rt, 0, sizeof(s_rt));
+    for (int i = 0; i < CFG_MAX_PINS; i++) memset(s_rt[i].ledc, -1, sizeof(s_rt[i].ledc));
+    s_cfg = nw;
+    for (int i = 0; i < nw->npins; i++) setup(&nw->pins[i], &s_rt[i]);
+    xSemaphoreGive(s_lock);
+}
+
+/* ------------------------------------------------------------------ poll */
+
+void io_poll(uint32_t dt)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const cfg_t *c = s_cfg;
+    bool sample = (s_adc_ms += dt) >= 100;
+    if (sample) s_adc_ms = 0;
+    for (int i = 0; c && i < c->npins; i++) {
+        const pin_cfg_t *p = &c->pins[i];
+        pin_rt_t *rt = &s_rt[i];
+        if (p->type == PIN_IN) {
+            bool r = gpio_get_level(p->gpio[0]) == (p->active_low ? 0 : 1);
+            if (r != rt->raw) { rt->raw = r; rt->stable_ms = 0; }
+            else if (r != rt->stable && (rt->stable_ms += dt) >= p->debounce_ms) rt->stable = r;
+        } else if (p->type == PIN_ADC && sample && s_adc[rt->unit]) {
+            int sum = 0, n = 0;
+            for (int k = 0; k < 8; k++) {
+                int v;
+                if (adc_oneshot_read(s_adc[rt->unit], rt->ch, &v) == ESP_OK) { sum += v; n++; }
+            }
+            if (!n) continue;   /* ADC2 busy with Wi-Fi: keep the last value */
+            int raw = sum / n, mv = raw;
+            if (rt->cali) adc_cali_raw_to_voltage(rt->cali, raw, &mv);
+            else mv = raw * 2500 / ((1 << SOC_ADC_RTC_MAX_BITWIDTH) - 1);
+            /* light smoothing so the shown value does not jump */
+            rt->mv = rt->mv < 0 ? mv : (rt->mv * 3 + mv) / 4;
+            rt->value = rt->mv / 1000.0f * p->mul + p->offset;
+        }
+    }
+    xSemaphoreGive(s_lock);
+}
+
+/* ------------------------------------------------------------------ access */
+
+static bool ok_pin(int pin, pin_type_t t)
+{
+    return s_cfg && pin >= 0 && pin < s_cfg->npins && s_cfg->pins[pin].type == t;
+}
+
+bool io_in(int pin) { return ok_pin(pin, PIN_IN) && s_rt[pin].stable; }
+
+bool io_adc(int pin, float *value, int *mv)
+{
+    if (!ok_pin(pin, PIN_ADC) || s_rt[pin].mv < 0) return false;
+    if (value) *value = s_rt[pin].value;
+    if (mv) *mv = s_rt[pin].mv;
+    return true;
+}
+
+void io_out(int pin, bool on)
+{
+    if (!ok_pin(pin, PIN_OUT) || s_rt[pin].on == on) return;
+    s_rt[pin].on = on;
+    gpio_set_level(s_cfg->pins[pin].gpio[0], (on ? 1 : 0) ^ (s_cfg->pins[pin].active_low ? 1 : 0));
+}
+
+void io_pwm(int pin, float duty)
+{
+    if (!ok_pin(pin, PIN_PWM) || fabsf(s_rt[pin].duty - duty) < 0.001f) return;
+    s_rt[pin].duty = duty;
+    ledc_duty(s_rt[pin].ledc[0], duty);
+}
+
+void io_rgb(int pin, uint32_t rgb)
+{
+    if (!ok_pin(pin, PIN_RGB) || s_rt[pin].rgb == rgb) return;
+    s_rt[pin].rgb = rgb;
+    for (int k = 0; k < 3; k++) ledc_duty(s_rt[pin].ledc[k], ((rgb >> (16 - 8 * k)) & 0xFF) / 255.0f);
+}
+
+led_strip_handle_t io_strip(int pin) { return ok_pin(pin, PIN_WS2812) ? s_rt[pin].strip : NULL; }
+
+cJSON *io_state_json(void)
+{
+    cJSON *a = cJSON_CreateArray();
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const cfg_t *c = s_cfg;
+    for (int i = 0; c && i < c->npins; i++) {
+        const pin_cfg_t *p = &c->pins[i];
+        pin_rt_t *rt = &s_rt[i];
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddNumberToObject(o, "gpio", p->gpio[0]);
+        cJSON_AddStringToObject(o, "type", pin_type_str(p->type));
+        switch (p->type) {
+        case PIN_IN: cJSON_AddBoolToObject(o, "on", rt->stable); break;
+        case PIN_OUT: cJSON_AddBoolToObject(o, "on", rt->on); break;
+        case PIN_PWM: cJSON_AddNumberToObject(o, "duty", round((double)rt->duty * 1000) / 1000); break;
+        case PIN_RGB: {
+            char b[8];
+            snprintf(b, sizeof(b), "#%06lx", (unsigned long)rt->rgb);
+            cJSON_AddStringToObject(o, "color", b);
+            break;
+        }
+        case PIN_ADC:
+            if (rt->mv >= 0) {
+                cJSON_AddNumberToObject(o, "mv", rt->mv);
+                cJSON_AddNumberToObject(o, "value", round((double)rt->value * 1000) / 1000);
+            }
+            break;
+        case PIN_WS2812: cJSON_AddBoolToObject(o, "ready", rt->strip != NULL); break;
+        default: break;
+        }
+        cJSON_AddItemToArray(a, o);
+    }
+    xSemaphoreGive(s_lock);
+    return a;
+}

@@ -9,6 +9,7 @@ import 'link/http_link.dart';
 import 'link/link.dart';
 import 'link/serial_link.dart';
 import 'models.dart';
+import 'rapture_models.dart';
 import 'zap_models.dart';
 
 class LogLine {
@@ -39,6 +40,12 @@ class PumpDevice extends ChangeNotifier {
 
   /// Which program runs on the controller decides which screens the app shows.
   bool get isZap => info?.project == zapProject || zapStatus != null;
+
+  // ------------------------------------------------------------ rapture (modular firmware)
+  RaptureStatus? rapture;
+  Map<String, dynamic>? preset; // the board's preset (pins, signals, images)
+  RaptureHw? hw;
+  bool get isRapture => info?.project == raptureProject || rapture != null;
   ScreenFrame? screen;
 
   SerialLink? _usb;
@@ -171,11 +178,16 @@ class PumpDevice extends ChangeNotifier {
       if (info == null || _tick % (fastInfo ? 4 : 20) == 0) {
         await refreshInfo(quiet: true);
       }
-      if (isZap ? zapConfig == null : config == null) {
-        await refreshConfig(quiet: true);
-      }
-      if (pins == null && !pinsUnsupported && info != null) {
-        await refreshPins(quiet: true);
+      if (isRapture) {
+        if (preset == null) await refreshPreset(quiet: true);
+        if (hw == null) await refreshHw(quiet: true);
+      } else {
+        if (isZap ? zapConfig == null : config == null) {
+          await refreshConfig(quiet: true);
+        }
+        if (pins == null && !pinsUnsupported && info != null) {
+          await refreshPins(quiet: true);
+        }
       }
       final d = await link!.request('status');
       _setStatus(d);
@@ -187,6 +199,11 @@ class PumpDevice extends ChangeNotifier {
   }
 
   void _setStatus(dynamic d) {
+    if (RaptureStatus.looksLike(d)) {
+      rapture = RaptureStatus.fromJson((d as Map).cast<String, dynamic>());
+      _ok();
+      return;
+    }
     if (ZapStatus.looksLike(d)) {
       zapStatus = ZapStatus.fromJson((d as Map).cast<String, dynamic>());
       _ok();
@@ -263,7 +280,11 @@ class PumpDevice extends ChangeNotifier {
     try {
       final d = await l.request(cmd, args: args, timeout: timeout);
       addAppLog('→ $cmd ${args.isEmpty ? '' : args} : ok (${l.kind.label})');
-      if (PumpStatus.looksLike(d) || ZapStatus.looksLike(d)) _setStatus(d);
+      if (PumpStatus.looksLike(d) ||
+          ZapStatus.looksLike(d) ||
+          RaptureStatus.looksLike(d)) {
+        _setStatus(d);
+      }
       if (d is Map &&
           (d.containsKey('debounce_ms') || ZapConfig.looksLike(d))) {
         _setConfig(d);
@@ -357,8 +378,86 @@ class PumpDevice extends ChangeNotifier {
     if (info != null && (info!.fw != i.fw || info!.project != i.project)) {
       pins = null;
       pinsUnsupported = false;
+      preset = null;
+      hw = null;
+      rapture = null;
     }
     info = i;
+  }
+
+  // ------------------------------------------------------------ rapture
+
+  Future<void> refreshPreset({bool quiet = false}) async {
+    final l = link;
+    if (l == null) return;
+    try {
+      final d = await l.request('get_preset');
+      if (d is Map) preset = d.cast<String, dynamic>();
+      _ok();
+    } catch (e) {
+      _onError(e, quiet: quiet);
+      if (!quiet) rethrow;
+    }
+  }
+
+  Future<void> refreshHw({bool quiet = false}) async {
+    final l = link;
+    if (l == null) return;
+    try {
+      final d = await l.request('get_hw');
+      if (d is Map) hw = RaptureHw.fromJson(d.cast<String, dynamic>());
+      _ok();
+    } catch (e) {
+      _onError(e, quiet: quiet);
+      if (!quiet) rethrow;
+    }
+  }
+
+  /// Replaces the whole preset; the board checks it and answers with an error
+  /// naming the problem (pin used twice, no ADC on that pin, ...).
+  Future<void> setPreset(Map<String, dynamic> p) async {
+    final d = await command(
+      'set_preset',
+      args: {'preset': p},
+      timeout: const Duration(seconds: 10),
+    );
+    if (d is Map) preset = d.cast<String, dynamic>();
+    await refreshHw(quiet: true);
+    notifyListeners();
+  }
+
+  Future<void> setSignal(String id, Object value) =>
+      command('set_signal', args: {'sig': id, 'value': value});
+
+  /// Live effect on a strip (not saved); hold 0 = until cleared.
+  Future<void> led(
+    int gpio,
+    Map<String, dynamic> fx, {
+    List<int>? seg,
+    int holdMs = 0,
+  }) => command(
+    'led',
+    args: {'pin': gpio, 'fx': fx, 'seg': ?seg, 'hold_ms': holdMs},
+  );
+
+  Future<void> ledPixels(
+    int gpio,
+    String hex, {
+    int from = 0,
+    int holdMs = 0,
+  }) => command(
+    'led_pixels',
+    args: {'pin': gpio, 'px': hex, 'from': from, 'hold_ms': holdMs},
+  );
+
+  Future<void> ledClear(int gpio) => command('led_clear', args: {'pin': gpio});
+
+  /// What a strip shows now (quiet: polled by the studio preview).
+  Future<LedFrame?> ledFrame(int gpio) async {
+    final l = link;
+    if (l == null) return null;
+    final d = await l.request('led_frame', args: {'pin': gpio});
+    return d is Map ? LedFrame.fromJson(d.cast<String, dynamic>()) : null;
   }
 
   // ------------------------------------------------------------ pins

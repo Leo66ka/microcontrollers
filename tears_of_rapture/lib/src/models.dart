@@ -310,6 +310,7 @@ class DisplayConfig {
 
 /// Screen items in the order the controller draws them: (id, label, hint).
 const displayItems = <(String, String, String)>[
+  ('signals', 'Сигналы', 'отмеченные «показывать на экране»'),
   ('name', 'Название контроллера', ''),
   (
     'power',

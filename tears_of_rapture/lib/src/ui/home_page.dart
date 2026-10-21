@@ -324,6 +324,7 @@ class _DeviceTile extends StatelessWidget {
     final t = Theme.of(context);
     final st = device.status;
     final zap = device.zapStatus;
+    final rap = device.rapture;
     final online = device.online;
     return Card(
       color: selected ? t.colorScheme.secondaryContainer : null,
@@ -335,11 +336,19 @@ class _DeviceTile extends StatelessWidget {
           child: Row(
             children: [
               PumpDot(
-                on: device.isZap ? (zap?.onCount ?? 0) > 0 : st?.pumpOn == true,
+                on: device.isRapture
+                    ? (rap?.onCount ?? 0) > 0
+                    : device.isZap
+                    ? (zap?.onCount ?? 0) > 0
+                    : st?.pumpOn == true,
                 fault: device.isZap
                     ? (zap != null && zap.shed != 'none')
                     : st?.dryStop == true,
-                icon: device.isZap ? Icons.bolt : Icons.water_drop,
+                icon: device.isRapture
+                    ? Icons.dashboard_customize
+                    : device.isZap
+                    ? Icons.bolt
+                    : Icons.water_drop,
                 online: online,
                 size: 36,
               ),
@@ -357,6 +366,11 @@ class _DeviceTile extends StatelessWidget {
                     Text(
                       !online
                           ? 'нет связи'
+                          : device.isRapture
+                          ? (rap == null
+                                ? '…'
+                                : '${rap.preset.isEmpty ? 'Пресет' : rap.preset} · включено ${rap.onCount} из '
+                                      '${rap.signals.where((s) => !s.isValue).length}')
                           : device.isZap
                           ? (zap == null
                                 ? '…'
