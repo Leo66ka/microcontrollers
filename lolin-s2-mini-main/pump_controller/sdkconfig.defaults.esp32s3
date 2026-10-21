@@ -1,0 +1,5 @@
+# Lolin S3 Mini (ESP32-S3FH4R2: 4 MB flash, 2 MB quad PSRAM, not used)
+# Build: idf.py -B build_esp32s3 -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.esp32s3 build
+#   (or ./flash.sh s3)
+# Our TinyUSB port takes the USB pins: no console on the USB-Serial-JTAG.
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

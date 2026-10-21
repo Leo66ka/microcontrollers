@@ -1,9 +1,19 @@
 #include <stdio.h>
 #include "board.h"
 
-/* Header pins of the Lolin S2 Mini */
+#include "sdkconfig.h"
+
+#if CONFIG_IDF_TARGET_ESP32S3
+/* Header pins of the Lolin S3 Mini (ESP32-S3FH4R2) */
+static const uint8_t PINS[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21,
+                               33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 47, 48, 0, 45, 46};
+#define BOARD_NAME "Lolin S3 Mini (ESP32-S3)"
+#else
+/* Header pins of the Lolin S2 Mini (ESP32-S2FN4R2) */
 static const uint8_t PINS[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21,
                                33, 34, 35, 36, 37, 38, 39, 40, 0, 45, 46};
+#define BOARD_NAME "Lolin S2 Mini (ESP32-S2)"
+#endif
 
 const char *board_reserved_reason(int pin)
 {
@@ -49,7 +59,7 @@ void board_add_use(cJSON *arr, int pin, const char *fn, const char *label)
 cJSON *board_pins_json(cJSON *used)
 {
     cJSON *o = cJSON_CreateObject();
-    cJSON_AddStringToObject(o, "board", "Lolin S2 Mini (ESP32-S2)");
+    cJSON_AddStringToObject(o, "board", BOARD_NAME);
     cJSON *pins = cJSON_AddArrayToObject(o, "pins");
     for (size_t i = 0; i < sizeof(PINS); i++) {
         int p = PINS[i];

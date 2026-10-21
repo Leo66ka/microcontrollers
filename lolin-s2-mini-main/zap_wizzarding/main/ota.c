@@ -109,7 +109,7 @@ static esp_err_t h_ota(httpd_req_t *req)
                 err = "not an ESP32 firmware image"; break;
             }
             const esp_image_header_t *ih = (const esp_image_header_t *)buf;
-            if (ih->chip_id != ESP_CHIP_ID_ESP32S2) { err = "firmware is for another chip"; break; }
+            if (ih->chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID) { err = "firmware is for another chip"; break; }
             memcpy(&new_desc, buf + desc_off, sizeof(new_desc));
             if (new_desc.magic_word != ESP_APP_DESC_MAGIC_WORD) { err = "image has no app description"; break; }
             const esp_app_desc_t *me = esp_app_get_description();

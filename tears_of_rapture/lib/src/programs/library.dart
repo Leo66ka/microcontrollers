@@ -27,6 +27,12 @@ const _skipNames = {
   '.vscode',
 };
 
+/// Generated per chip: build_esp32s3/, sdkconfig.esp32s3 (but not sdkconfig.defaults*).
+bool _skip(String name) =>
+    _skipNames.contains(name) ||
+    name.startsWith('build_') ||
+    RegExp(r'^sdkconfig\.esp32').hasMatch(name);
+
 class BuildInfo {
   BuildInfo({
     required this.ok,
@@ -80,6 +86,11 @@ class Program {
   Directory get src => Directory('${dir.path}/src');
   Directory get build => Directory('${dir.path}/build');
 
+  /// Build folder for a chip: the default target (from sdkconfig.defaults) builds
+  /// into build/, other chips (e.g. esp32s3) into build_TARGET/.
+  Directory buildFor(String t) =>
+      t == target ? build : Directory('${dir.path}/build_$t');
+
   /// project(...) name from CMakeLists.txt, e.g. "pump_controller".
   String get project =>
       _match(r'project\(\s*([A-Za-z0-9_\-]+)', 'CMakeLists.txt') ?? '?';
@@ -104,7 +115,7 @@ class Program {
     for (final e in src.listSync(recursive: true)) {
       if (e is! File) continue;
       final rel = e.path.substring(src.path.length + 1);
-      if (rel.split(Platform.pathSeparator).any(_skipNames.contains)) continue;
+      if (rel.split(Platform.pathSeparator).any(_skip)) continue;
       out.add(rel);
     }
     return out..sort();
@@ -112,8 +123,8 @@ class Program {
 
   // ------------------------------------------------------------ build output
 
-  Map<String, dynamic>? _flasherArgs() {
-    final f = File('${build.path}/flasher_args.json');
+  Map<String, dynamic>? _flasherArgs([Directory? b]) {
+    final f = File('${(b ?? build).path}/flasher_args.json');
     if (!f.existsSync()) return null;
     try {
       return (jsonDecode(f.readAsStringSync()) as Map).cast<String, dynamic>();
@@ -124,16 +135,27 @@ class Program {
 
   bool get isBuilt => lastBuild?.ok == true && appBinary != null;
 
+  /// Built for chip [t] (esp32s2, esp32s3, ...).
+  bool isBuiltFor(String t) => t == target
+      ? isBuilt
+      : appBinaryFor(t) != null &&
+            File('${buildFor(t).path}/flash_args').existsSync();
+
   /// The application image (for OTA over Wi-Fi).
-  File? get appBinary {
-    final app = _flasherArgs()?['app'];
+  File? get appBinary => appBinaryFor(target);
+
+  File? appBinaryFor(String t) {
+    final b = buildFor(t);
+    final app = _flasherArgs(b)?['app'];
     final name = app is Map ? app['file'] : null;
-    final f = File('${build.path}/${name ?? '$project.bin'}');
+    final f = File('${b.path}/${name ?? '$project.bin'}');
     return f.existsSync() ? f : null;
   }
 
-  FirmwareImage? readImage() {
-    final f = appBinary;
+  FirmwareImage? readImage() => readImageFor(target);
+
+  FirmwareImage? readImageFor(String t) {
+    final f = appBinaryFor(t);
     if (f == null) return null;
     return FirmwareImage.parse(
       Uint8List.fromList(f.readAsBytesSync()),
@@ -228,7 +250,7 @@ class ProgramLibrary extends ChangeNotifier {
     to.createSync(recursive: true);
     for (final e in from.listSync(followLinks: false)) {
       final name = e.path.split(Platform.pathSeparator).last;
-      if (_skipNames.contains(name)) continue;
+      if (_skip(name)) continue;
       if (e is Directory) {
         _copyTree(e, Directory('${to.path}/$name'));
       } else if (e is File) {
@@ -264,6 +286,11 @@ class ProgramLibrary extends ChangeNotifier {
     _checkProject(Directory(o));
     p.src.deleteSync(recursive: true);
     _copyTree(Directory(o), p.src);
+    for (final d in p.dir.listSync().whereType<Directory>()) {
+      if (d.path.split(Platform.pathSeparator).last.startsWith('build_')) {
+        d.deleteSync(recursive: true); // builds for other chips are stale now
+      }
+    }
     p.lastBuild = null;
     p.save();
     notifyListeners();
@@ -306,8 +333,7 @@ class ProgramLibrary extends ChangeNotifier {
     for (final f in archive) {
       if (!f.isFile || !f.name.startsWith(prefix)) continue;
       final rel = f.name.substring(prefix.length);
-      if (rel.isEmpty ||
-          rel.split('/').any((s) => s == '..' || _skipNames.contains(s))) {
+      if (rel.isEmpty || rel.split('/').any((s) => s == '..' || _skip(s))) {
         continue;
       }
       final out = File('${src.path}/$rel');
@@ -372,37 +398,49 @@ class ProgramLibrary extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Compiles the program with ESP-IDF. Output lines go to [onLine].
-  Future<bool> build(Program p, void Function(String) onLine) async {
-    busy[p.id] = 'Сборка…';
+  /// Compiles the program with ESP-IDF for chip [target] (default: the one in
+  /// sdkconfig.defaults). Output lines go to [onLine].
+  Future<bool> build(
+    Program p,
+    void Function(String) onLine, {
+    String? target,
+  }) async {
+    final t = target ?? p.target;
+    final b = p.buildFor(t);
+    busy[p.id] = 'Сборка ($t)…';
     notifyListeners();
     try {
-      onLine('> idf.py build  (${p.project} ${p.version}, ${p.target})');
+      onLine('> idf.py build  (${p.project} ${p.version}, $t)');
       final code = await toolchain.run(
         [
           'idf.py',
           '-C',
           p.src.path,
           '-B',
-          p.build.path,
+          b.path,
+          if (t != p.target) ...['-D', 'IDF_TARGET=$t'],
           '-D',
-          'SDKCONFIG=${p.build.path}/sdkconfig',
+          'SDKCONFIG=${b.path}/sdkconfig',
           'build',
         ],
         cwd: p.dir.path,
         onLine: onLine,
       );
-      final ok = code == 0 && p.appBinary != null;
-      p.lastBuild = BuildInfo(
-        ok: ok,
-        at: DateTime.now(),
-        version: p.version,
-        appSize: ok ? p.appBinary!.lengthSync() : 0,
-      );
-      p.save();
+      final bin = p.appBinaryFor(t);
+      final ok = code == 0 && bin != null;
+      if (t == p.target) {
+        // the card shows the default chip's build; other chips just keep their folder
+        p.lastBuild = BuildInfo(
+          ok: ok,
+          at: DateTime.now(),
+          version: p.version,
+          appSize: ok ? bin.lengthSync() : 0,
+        );
+        p.save();
+      }
       onLine(
         ok
-            ? '✓ Сборка успешна: ${p.appBinary!.path}'
+            ? '✓ Сборка успешна: ${bin.path}'
             : '✗ Сборка не удалась (код $code)',
       );
       return ok;

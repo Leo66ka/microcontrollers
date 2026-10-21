@@ -1,0 +1,13 @@
+# Target labels
+ ulp_main
+# Source files and their labels
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/CMakeFiles/ulp_main
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/CMakeFiles/ulp_main.rule
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/CMakeFiles/ulp_main-complete.rule
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/ulp_main-prefix/src/ulp_main-stamp/ulp_main-build.rule
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/ulp_main-prefix/src/ulp_main-stamp/ulp_main-configure.rule
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/ulp_main-prefix/src/ulp_main-stamp/ulp_main-download.rule
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/ulp_main-prefix/src/ulp_main-stamp/ulp_main-install.rule
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/ulp_main-prefix/src/ulp_main-stamp/ulp_main-mkdir.rule
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/ulp_main-prefix/src/ulp_main-stamp/ulp_main-patch.rule
+/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/ulp_main-prefix/src/ulp_main-stamp/ulp_main-update.rule

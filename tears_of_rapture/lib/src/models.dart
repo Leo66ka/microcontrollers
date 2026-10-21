@@ -91,6 +91,14 @@ class DeviceInfo {
   final String resetReason;
 
   String get buildStamp => '$date $build';
+
+  /// ESP-IDF target of the controller, from the model ("lolin_s3_mini_zap" ->
+  /// esp32s3); null for firmware that does not say.
+  String? get chipTarget {
+    final m = RegExp(r'_(s2|s3|c3|c6)_').firstMatch(model);
+    return m == null ? null : 'esp32${m.group(1)}';
+  }
+
   final int freeHeap;
   final WifiInfo wifi;
 }

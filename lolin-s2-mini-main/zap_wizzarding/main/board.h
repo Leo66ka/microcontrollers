@@ -1,5 +1,5 @@
 /*
- * Lolin S2 Mini (ESP32-S2FN4R2) pin facts, shared by all programs.
+ * Lolin S2 Mini (ESP32-S2FN4R2) / Lolin S3 Mini (ESP32-S3FH4R2) pin facts, shared by all programs.
  * Every program reports which pins it uses; the app shows a pin map and refuses
  * conflicts.
  */

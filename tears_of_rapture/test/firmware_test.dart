@@ -4,7 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tears_of_rapture/src/firmware.dart';
 
-const _build = '../lolin s2 mini/pump_controller/build';
+/// Firmware folder next to the app (renamed over time).
+final _fwRoot = ['../lolin s2 mini', '../lolin-s2-mini-main'].firstWhere(
+  (d) => Directory(d).existsSync(),
+  orElse: () => '../lolin s2 mini',
+);
+final _build = '$_fwRoot/pump_controller/build';
 
 void main() {
   final app = File('$_build/pump_controller.bin');

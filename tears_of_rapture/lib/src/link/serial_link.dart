@@ -9,8 +9,12 @@ import 'link.dart';
 
 const espressifVid = 0x303A;
 
-/// ROM download mode (flashing) uses this PID; the app firmware uses TinyUSB PIDs.
+/// ROM download mode (flashing) of the ESP32-S2 uses this PID; our firmware uses TinyUSB PIDs.
 const espRomPid = 0x0002;
+
+/// USB-Serial-JTAG of the ESP32-S3 (also C3/C6): its ROM download mode shows up with
+/// this PID. esptool can reset such a board into the bootloader by itself.
+const espUsbJtagPid = 0x1001;
 
 /// USB serial is available on desktop only (macOS, Windows, Linux).
 bool get serialSupported =>
@@ -24,7 +28,11 @@ class SerialPortInfo {
   final String? product;
 
   bool get isEspressif => vid == espressifVid;
-  bool get isBootloader => isEspressif && pid == espRomPid;
+  bool get isUsbJtag => isEspressif && pid == espUsbJtagPid;
+
+  /// Ready for esptool: ROM download mode (S2) or the USB-Serial-JTAG (S3).
+  bool get isBootloader =>
+      isEspressif && (pid == espRomPid || pid == espUsbJtagPid);
 }
 
 List<SerialPortInfo> listSerialPorts() {

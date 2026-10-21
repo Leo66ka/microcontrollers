@@ -172,6 +172,10 @@ void serial_api_reboot_to_bootloader(void)
     ESP_LOGW("usb", "rebooting into ROM download mode for flashing (outputs are held)");
     vTaskDelay(pdMS_TO_TICKS(50));
     tinyusb_driver_uninstall();   /* host sees a clean disconnect */
+#if CONFIG_IDF_TARGET_ESP32S3
+    /* the S3 ROM download mode talks over the USB-Serial-JTAG: switch the USB PHY back to it */
+    CLEAR_PERI_REG_MASK(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_HW_USB_PHY_SEL);
+#endif
     REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
     esp_restart();
 }

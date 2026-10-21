@@ -457,6 +457,8 @@ class _FlashDialogState extends State<_FlashDialog> {
             erase: _erase,
             onLine: log,
             onProgress: progress,
+            ensureBuilt: (chip) =>
+                widget.library.build(widget.program, log, target: chip),
           ),
         ),
       );
@@ -498,8 +500,27 @@ class _FlashDialogState extends State<_FlashDialog> {
         builder: (_) => RunDialog(
           title: 'Прошивка «${widget.program.name}» по Wi-Fi на «${d.name}»',
           job: (log, progress) async {
+            // the image must be for the controller's chip (S2 / S3)
+            final chip = d.info?.chipTarget ?? widget.program.target;
+            if (!widget.program.isBuiltFor(chip)) {
+              progress(
+                FlashProgress()..stage = 'Сборка для ${chip.toUpperCase()}',
+              );
+              if (!await widget.library.build(
+                widget.program,
+                log,
+                target: chip,
+              )) {
+                return false;
+              }
+            }
+            final img = widget.program.readImageFor(chip);
+            if (img == null) {
+              log('✗ нет собранного файла для $chip');
+              return false;
+            }
             log(
-              'Файл: ${img.fileName}, ${img.project} ${img.version} (сборка ${img.buildStamp})',
+              'Файл: ${img.fileName}, ${img.project} ${img.version} (сборка ${img.buildStamp}, $chip)',
             );
             final sub = d.addListener;
             void onChange() => progress(
@@ -952,19 +973,15 @@ Future<void> flashProgramToPort(
     barrierDismissible: false,
     builder: (_) => RunDialog(
       title: 'Новая плата: «${program.name}»',
-      job: (log, progress) async {
-        if (!program.isBuilt) {
-          progress(FlashProgress()..stage = 'Сборка программы');
-          if (!await library.build(program, log)) return false;
-        }
-        return flasher.flash(
-          program: program,
-          portPath: port.path,
-          erase: eraseAll,
-          onLine: log,
-          onProgress: progress,
-        );
-      },
+      // the chip is asked first; the program is built for it if needed
+      job: (log, progress) => flasher.flash(
+        program: program,
+        portPath: port.path,
+        erase: eraseAll,
+        onLine: log,
+        onProgress: progress,
+        ensureBuilt: (chip) => library.build(program, log, target: chip),
+      ),
     ),
   );
 }
@@ -1181,11 +1198,12 @@ Future<void> flashProgramOverWifi(
     builder: (_) => RunDialog(
       title: '«${program.name}» на «${device.name}» по Wi-Fi',
       job: (log, progress) async {
-        if (!program.isBuilt) {
-          progress(FlashProgress()..stage = 'Сборка программы');
-          if (!await library.build(program, log)) return false;
+        final chip = device.info?.chipTarget ?? program.target;
+        if (!program.isBuiltFor(chip)) {
+          progress(FlashProgress()..stage = 'Сборка для ${chip.toUpperCase()}');
+          if (!await library.build(program, log, target: chip)) return false;
         }
-        final img = program.readImage();
+        final img = program.readImageFor(chip);
         if (img == null) {
           log('✗ нет собранного файла');
           return false;

@@ -4,7 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tears_of_rapture/src/programs/library.dart';
 import 'package:tears_of_rapture/src/programs/toolchain.dart';
 
-const _project = '../lolin s2 mini/pump_controller';
+/// Firmware folder next to the app (renamed over time).
+final _fwRoot = ['../lolin s2 mini', '../lolin-s2-mini-main'].firstWhere(
+  (d) => Directory(d).existsSync(),
+  orElse: () => '../lolin s2 mini',
+);
+final _project = '$_fwRoot/pump_controller';
 
 void main() {
   late Directory tmp;

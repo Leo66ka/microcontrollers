@@ -18,6 +18,28 @@ static adc_cali_handle_t s_cali;
 static adc_channel_t s_ch;
 static volatile int s_raw = -1, s_mv = -1;
 
+/* ADC calibration: ESP32-S2 has line fitting, ESP32-S3 curve fitting */
+static esp_err_t cali_create(adc_unit_t unit, adc_channel_t ch, adc_cali_handle_t *out)
+{
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    adc_cali_curve_fitting_config_t c = {.unit_id = unit, .chan = ch, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
+    return adc_cali_create_scheme_curve_fitting(&c, out);
+#else
+    (void)ch;
+    adc_cali_line_fitting_config_t c = {.unit_id = unit, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
+    return adc_cali_create_scheme_line_fitting(&c, out);
+#endif
+}
+
+static void cali_delete(adc_cali_handle_t h)
+{
+#if ADC_CALI_SCHEME_CURVE_FITTING_SUPPORTED
+    adc_cali_delete_scheme_curve_fitting(h);
+#else
+    adc_cali_delete_scheme_line_fitting(h);
+#endif
+}
+
 void analog_init(int gpio)
 {
     if (s_adc) {
@@ -25,7 +47,7 @@ void analog_init(int gpio)
         s_adc = NULL;
     }
     if (s_cali) {
-        adc_cali_delete_scheme_line_fitting(s_cali);
+        cali_delete(s_cali);
         s_cali = NULL;
     }
     s_raw = s_mv = -1;
@@ -47,8 +69,7 @@ void analog_init(int gpio)
     }
     adc_oneshot_chan_cfg_t ccfg = {.atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
     adc_oneshot_config_channel(s_adc, s_ch, &ccfg);
-    adc_cali_line_fitting_config_t cal = {.unit_id = unit, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_DEFAULT};
-    if (adc_cali_create_scheme_line_fitting(&cal, &s_cali) != ESP_OK) s_cali = NULL;
+    if (cali_create(unit, s_ch, &s_cali) != ESP_OK) s_cali = NULL;
     ESP_LOGI(TAG, "voltage input on GPIO%d (ADC1 channel %d)", gpio, s_ch);
 }
 

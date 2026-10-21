@@ -60,6 +60,48 @@ class UsbFlasher {
     }
   }
 
+  /// esptool's reset before talking to [rom]: the S3 USB-Serial-JTAG resets the chip
+  /// into the bootloader itself; the S2 ROM port is already there (no reset).
+  static String _before(SerialPortInfo rom) =>
+      rom.isUsbJtag ? 'default_reset' : 'no_reset';
+
+  /// Asks the chip what it is: "esp32s2", "esp32s3", ... (null if it does not say).
+  /// The ROM loader is used (no stub) and stays in download mode afterwards.
+  Future<String?> detectChip(
+    SerialPortInfo rom,
+    void Function(String) onLine,
+  ) async {
+    String? chip;
+    final re = RegExp(
+      r'(?:Chip is|Detecting chip type\.\.\.)\s*(ESP32(?:-[A-Z0-9]+)?)',
+    );
+    await toolchain.run(
+      [
+        'python',
+        '-m',
+        'esptool',
+        '-p',
+        rom.path,
+        '--before',
+        _before(rom),
+        '--after',
+        'no_reset',
+        '--no-stub',
+        'read_mac',
+      ],
+      cwd: Directory.systemTemp.path,
+      onLine: (l) {
+        final m = re.firstMatch(l);
+        if (m == null) return;
+        // "ESP32-S2FNR2" (chip name with package) -> target "esp32s2"
+        final t = m.group(1)!.toLowerCase().replaceAll('-', '');
+        chip ??= RegExp(r'^esp32(?:[a-z]\d+)?').firstMatch(t)?.group(0);
+      },
+    );
+    if (chip != null) onLine('Чип на плате: ${chip!.toUpperCase()}');
+    return chip;
+  }
+
   /// Puts the board on [portPath] into ROM download mode: 1200-baud touch for our
   /// firmware, otherwise asks for the buttons. Returns the ROM port or null.
   Future<SerialPortInfo?> _enterDownloadMode(
@@ -121,7 +163,7 @@ class UsbFlasher {
           '-p',
           rom.path,
           '--before',
-          'no_reset',
+          _before(rom),
           '--after',
           'no_reset',
           'erase_flash',
@@ -144,12 +186,15 @@ class UsbFlasher {
 
   /// Writes bootloader + partition table + app of [program] through [portPath].
   /// [erase] wipes the whole flash first (settings and Wi-Fi are lost).
+  /// The chip on the board is asked first; [ensureBuilt] builds the program for
+  /// that chip when needed (e.g. an ESP32-S3 board and a program set up for S2).
   Future<bool> flash({
     required Program program,
     required String portPath,
     required bool erase,
     required void Function(String) onLine,
     required void Function(FlashProgress) onProgress,
+    Future<bool> Function(String target)? ensureBuilt,
   }) async {
     final pr = FlashProgress();
     void stage(String s, {double? value, bool buttons = false}) {
@@ -160,10 +205,6 @@ class UsbFlasher {
       onProgress(pr);
     }
 
-    if (!program.isBuilt) {
-      onLine('Программа не собрана: сначала «Собрать».');
-      return false;
-    }
     await registry.pauseUsb(); // the app must not hold the port
     try {
       // 1. ROM download mode
@@ -172,10 +213,24 @@ class UsbFlasher {
       onLine('Режим прошивки: ${rom.path}');
       await Future.delayed(const Duration(milliseconds: 500));
 
-      // 2. esptool (uses build/flash_args: bootloader, partition table, otadata, app)
+      // 2. which chip: the program is built for it (S2 and S3 boards look alike)
+      stage('Определение чипа');
+      final target = await detectChip(rom, onLine) ?? program.target;
+      if (!program.isBuiltFor(target)) {
+        if (ensureBuilt == null) {
+          onLine('Программа не собрана для $target: сначала «Собрать».');
+          return false;
+        }
+        stage('Сборка для ${target.toUpperCase()} (несколько минут)');
+        onLine('> сборка «${program.name}» для $target');
+        if (!await ensureBuilt(target)) return false;
+      }
+      final build = program.buildFor(target);
+
+      // 3. esptool (uses build/flash_args: bootloader, partition table, otadata, app)
       stage(erase ? 'Очистка памяти и запись' : 'Запись', value: 0);
       // flash_args: one "0xOFFSET file" line per image
-      final total = File('${program.build.path}/flash_args')
+      final total = File('${build.path}/flash_args')
           .readAsLinesSync()
           .where((l) => l.trim().startsWith('0x'))
           .length
@@ -189,20 +244,22 @@ class UsbFlasher {
           '-m',
           'esptool',
           '--chip',
-          program.target,
+          target,
           '-p',
           rom.path,
           '-b',
           '460800',
           '--before',
-          'no_reset',
+          _before(rom),
           '--after',
-          'hard_reset',
+          // a USB-Serial-JTAG chip reset keeps the S3 in download mode: the
+          // watchdog reset starts the new program
+          rom.isUsbJtag ? 'watchdog_reset' : 'hard_reset',
           'write_flash',
           if (erase) '--erase-all',
           '@flash_args',
         ],
-        cwd: program.build.path,
+        cwd: build.path,
         onLine: (l) {
           final m = re.firstMatch(l);
           if (l.startsWith('Writing at')) {
@@ -234,7 +291,7 @@ class UsbFlasher {
         );
       }
 
-      // 3. the new program starts
+      // 4. the new program starts
       stage('Запуск программы');
       final app = await _waitFor(
         (p) => !p.isBootloader,
