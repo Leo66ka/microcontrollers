@@ -1,0 +1,7 @@
+#pragma once
+#include "esp_http_server.h"
+#include "cJSON.h"
+
+void ota_register(httpd_handle_t srv);   /* POST /ota */
+void ota_mark_valid_when_healthy(void);  /* call once at boot */
+void ota_info_json(cJSON *parent);       /* adds "ota": {...} to info */

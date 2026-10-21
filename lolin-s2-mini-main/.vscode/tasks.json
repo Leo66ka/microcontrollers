@@ -1,0 +1,52 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "USB monitor (Lolin S2 Mini)",
+            "type": "shell",
+            "command": "${workspaceFolder}/usb_watch.sh",
+            "isBackground": true,
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated",
+                "focus": false
+            },
+            "runOptions": {
+                "runOn": "folderOpen"
+            }
+        },
+        {
+            "label": "Прошить контроллер (сборка + прошивка по USB)",
+            "type": "shell",
+            "command": "${workspaceFolder}/pump_controller/flash.sh",
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            },
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            }
+        },
+        {
+            "label": "Прошить контроллер по Wi-Fi",
+            "type": "shell",
+            "command": ". '${workspaceFolder}/idf_env.sh' && cd '${workspaceFolder}/pump_controller' && idf.py build && cd '${workspaceFolder}/../tears_of_rapture' && dart run tool/ota.dart '${input:controllerHost}'",
+            "problemMatcher": [],
+            "presentation": {
+                "reveal": "always",
+                "panel": "dedicated"
+            }
+        }
+    ],
+    "inputs": [
+        {
+            "id": "controllerHost",
+            "type": "promptString",
+            "description": "Адрес контроллера (IP или tor-xxxxxx.local)",
+            "default": "tor-4b59a2.local"
+        }
+    ]
+}

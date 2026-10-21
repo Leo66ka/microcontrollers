@@ -1,0 +1,22 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Tears Of Rapture (macOS, debug)",
+            "request": "launch",
+            "type": "dart",
+            "cwd": "tears_of_rapture",
+            "program": "lib/main.dart",
+            "deviceId": "macos",
+            "flutterMode": "debug"
+        },
+        {
+            "name": "Tears Of Rapture (выбранное устройство: Android / Wi-Fi)",
+            "request": "launch",
+            "type": "dart",
+            "cwd": "tears_of_rapture",
+            "program": "lib/main.dart",
+            "flutterMode": "debug"
+        }
+    ]
+}

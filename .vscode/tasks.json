@@ -1,0 +1,11 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Android: debugging over Wi-Fi",
+            "type": "shell",
+            "command": "${workspaceFolder}/tears_of_rapture/tool/android_wifi.sh",
+            "problemMatcher": []
+        }
+    ]
+}

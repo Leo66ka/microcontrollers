@@ -1,0 +1,368 @@
+/*
+ * ULP-RISC-V pump controller (ESP32-S2): dry run protection.
+ *
+ * The controller ENABLES the pump (GPIO15 = 1); the hydrophore's own pressure
+ * switch starts and stops it. The ULP watches the pressure input:
+ *
+ *   - Power on: pump enabled right away.
+ *   - Shutdown condition: while the pump is enabled, pressure (GPIO14 = 0) must
+ *     be present or appear within check_ms. Each time pressure is seen the
+ *     countdown starts over; no pressure for check_ms -> pump disabled.
+ *   - Optional max_run_ms (0 = no limit): pump disabled after running that long.
+ *   - After a shutdown the pump restarts by itself after pause_ms
+ *     (0 = stays off until the button or the app starts it).
+ *   - Button GPIO10 (pressed = 0) or the app: start now; the pump then runs
+ *     until the shutdown condition is met.
+ *   - Optional low level: the analog level on GPIO13 (measured by the main CPU,
+ *     written to adc_mv) below adc_min_mv for adc_delay_ms -> pump disabled,
+ *     like "no pressure". Ignored during runs started by the button or the app,
+ *     and while the value is stale (main CPU not updating it).
+ *
+ * Runs on its own: the pump stays protected even if the main CPU hangs,
+ * reboots or is being updated. The main CPU talks to it only through the
+ * shared 32-bit variables below (RTC slow memory, seen as ulp_<name>).
+ *
+ * Pins are set from the app (cfg_pin_*, cfg_pin_flags) and re-wired on the fly.
+ * Defaults (RTC GPIOs, inputs with internal pull-ups, active = 0):
+ *   GPIO14  pressure switch of the hydrophore   0 = pressure
+ *   GPIO10  start button                        0 = pressed
+ *   GPIO15  pump enable (LED on the desk)       1 = enabled
+ *   GPIO8   state input                         reported only
+ *   GPIO13  analog input, read by the main CPU (not touched here)
+ */
+#include <stdbool.h>
+#include <stdint.h>
+#include "ulp_riscv_utils.h"
+#include "ulp_riscv_gpio.h"
+#include "../shared.h"
+
+
+#define TICK_MS       10u
+#define BTN_DEB_MS    50u
+#define MAX_MS        86400000u   /* 24 h */
+
+/* ---------------- main CPU -> ULP ---------------- */
+volatile uint32_t cfg_mode        = MODE_AUTO;
+volatile uint32_t cfg_debounce_ms = 300;
+volatile uint32_t cfg_check_ms    = 60000;     /* shutdown condition: pressure within 1 min */
+volatile uint32_t cfg_max_run_ms  = 0;         /* 0 = no limit */
+volatile uint32_t cfg_pause_ms    = 1800000;   /* 30 min, 0 = wait for a manual start */
+volatile uint32_t cfg_adc_min_mv   = 0;        /* 0 = low-level condition off */
+volatile uint32_t cfg_adc_delay_ms = 5000;
+/* pins (RTC GPIO 1..21 except 19/20; 0 = not wired) and their wiring, set from the app */
+volatile uint32_t cfg_pin_pressure = 14;
+volatile uint32_t cfg_pin_button   = 10;
+volatile uint32_t cfg_pin_pump     = 15;
+volatile uint32_t cfg_pin_state    = 8;
+volatile uint32_t cfg_pin_flags    = PF_DEFAULT;
+volatile uint32_t cfg_seq         = 0;         /* bump after writing cfg_* */
+
+/* analog level on GPIO13, written by the main CPU every ~250 ms */
+volatile uint32_t adc_mv  = 0;
+volatile uint32_t adc_seq = 0;                 /* bumped with every new value */
+
+volatile uint32_t cmd_code = 0;                /* CMD_* */
+volatile uint32_t cmd_arg  = 0;
+volatile uint32_t cmd_seq  = 0;                /* bump after writing cmd_code/arg */
+
+/* ---------------- ULP -> main CPU ---------------- */
+volatile uint32_t magic       = 0;
+volatile uint32_t version     = 0;
+volatile uint32_t cfg_ack     = 0;
+volatile uint32_t cmd_ack     = 0;
+volatile uint32_t cmd_result  = 0;             /* 0 = ok, 1 = rejected */
+
+volatile uint32_t act_mode, act_debounce_ms, act_check_ms, act_max_run_ms, act_pause_ms;
+volatile uint32_t act_adc_min_mv, act_adc_delay_ms;
+volatile uint32_t act_pin_pressure, act_pin_button, act_pin_pump, act_pin_state, act_pin_flags;
+
+volatile uint32_t heartbeat      = 0;
+volatile uint32_t uptime_ms      = 0;
+volatile uint32_t inputs         = 0;           /* IN_* bits */
+volatile uint32_t pump_on        = 0;
+volatile uint32_t phase          = PHASE_RUN;   /* PHASE_* */
+volatile uint32_t phase_ms       = 0;           /* time in the current phase */
+volatile uint32_t no_pressure_ms = 0;           /* RUN: time without pressure (shutdown at check_ms) */
+volatile uint32_t pause_left_ms  = 0;           /* STOPPED: time to the automatic restart (0 = none) */
+volatile uint32_t start_reason   = START_POWER; /* START_* */
+volatile uint32_t stop_reason    = STOP_NONE;   /* STOP_* */
+volatile uint32_t starts         = 0;
+volatile uint32_t dry_count      = 0;           /* shutdowns by the no-pressure condition */
+volatile uint32_t low_level_ms   = 0;           /* RUN: time below adc_min_mv */
+volatile uint32_t adc_fresh      = 0;           /* 1 = adc_mv is being updated */
+volatile uint32_t low_count      = 0;           /* shutdowns by the low-level condition */
+volatile uint32_t total_on_s     = 0;           /* time with the pump enabled */
+
+/* ---------------- local state ---------------- */
+typedef struct {
+    uint8_t  stable;
+    uint8_t  last_raw;
+    uint32_t same_ms;
+} debounce_t;
+
+static uint32_t clamp(uint32_t v, uint32_t lo, uint32_t hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+static uint8_t debounce(debounce_t *d, uint8_t raw, uint32_t deb_ms)
+{
+    if (raw != d->last_raw) {
+        d->last_raw = raw;
+        d->same_ms = 0;
+    } else if (d->same_ms < deb_ms) {
+        d->same_ms += TICK_MS;
+    }
+    if (d->same_ms >= deb_ms) {
+        d->stable = raw;
+    }
+    return d->stable;
+}
+
+static void apply_pins(void);
+static void apply_config(void)
+{
+    uint32_t mode = cfg_mode;
+    act_mode        = (mode <= MODE_AUTO) ? mode : MODE_OFF;
+    act_debounce_ms = clamp(cfg_debounce_ms, 20, 10000);
+    act_check_ms    = clamp(cfg_check_ms, 5000, 3600000);               /* 5 s .. 1 h */
+    act_max_run_ms  = cfg_max_run_ms ? clamp(cfg_max_run_ms, 60000, MAX_MS) : 0;   /* 0 or 1 min .. 24 h */
+    act_pause_ms    = cfg_pause_ms ? clamp(cfg_pause_ms, 10000, MAX_MS) : 0;       /* 0 or 10 s .. 24 h */
+    act_adc_min_mv  = clamp(cfg_adc_min_mv, 0, 5000);
+    act_adc_delay_ms = clamp(cfg_adc_delay_ms, 500, 3600000);
+    apply_pins();
+}
+
+static uint32_t valid_pin(uint32_t p)
+{
+    return (p >= 1 && p <= 21 && p != 19 && p != 20) ? p : ULP_PIN_NONE;
+}
+
+static void set_pin_input(uint32_t pin, int idx, uint32_t flags)
+{
+    if (!pin) return;
+    ulp_riscv_gpio_init((gpio_num_t)pin);
+    ulp_riscv_gpio_input_enable((gpio_num_t)pin);
+    ulp_riscv_gpio_output_disable((gpio_num_t)pin);
+    if (flags & (1u << (PF_PULLUP_SHIFT + idx))) ulp_riscv_gpio_pullup((gpio_num_t)pin);
+    else ulp_riscv_gpio_pullup_disable((gpio_num_t)pin);
+    if (flags & (1u << (PF_PULLDOWN_SHIFT + idx))) ulp_riscv_gpio_pulldown((gpio_num_t)pin);
+    else ulp_riscv_gpio_pulldown_disable((gpio_num_t)pin);
+}
+
+static void release_pin(uint32_t pin)
+{
+    if (!pin) return;
+    ulp_riscv_gpio_pullup_disable((gpio_num_t)pin);
+    ulp_riscv_gpio_pulldown_disable((gpio_num_t)pin);
+    ulp_riscv_gpio_deinit((gpio_num_t)pin);   /* back to the digital GPIO matrix */
+}
+
+static void write_pump(uint32_t on)
+{
+    if (!act_pin_pump) return;
+    uint32_t level = on ^ ((act_pin_flags & PF_PUMP_LOW) ? 1u : 0u);
+    ulp_riscv_gpio_output_level((gpio_num_t)act_pin_pump, (uint8_t)level);
+}
+
+/* Re-wires the pins on the fly (old pins are released, the pump output keeps its state). */
+static void apply_pins(void)
+{
+    uint32_t np = valid_pin(cfg_pin_pressure), nb = valid_pin(cfg_pin_button);
+    uint32_t nu = valid_pin(cfg_pin_pump), ns = valid_pin(cfg_pin_state), nf = cfg_pin_flags;
+    if (np == act_pin_pressure && nb == act_pin_button && nu == act_pin_pump && ns == act_pin_state &&
+        nf == act_pin_flags) {
+        return;
+    }
+    if (act_pin_pump && act_pin_pump != nu) {
+        write_pump(0);
+        release_pin(act_pin_pump);
+    }
+    release_pin(act_pin_pressure != np ? act_pin_pressure : 0);
+    release_pin(act_pin_button != nb ? act_pin_button : 0);
+    release_pin(act_pin_state != ns ? act_pin_state : 0);
+    act_pin_pressure = np;
+    act_pin_button = nb;
+    act_pin_state = ns;
+    act_pin_flags = nf;
+    set_pin_input(np, 0, nf);
+    set_pin_input(nb, 1, nf);
+    set_pin_input(ns, 2, nf);
+    if (nu && nu != act_pin_pump) {
+        ulp_riscv_gpio_init((gpio_num_t)nu);
+        ulp_riscv_gpio_output_enable((gpio_num_t)nu);
+    }
+    act_pin_pump = nu;
+    write_pump(pump_on);
+}
+
+static uint8_t read_input(uint32_t pin, uint32_t active_high_flag)
+{
+    if (!pin) return 0;
+    uint8_t lvl = ulp_riscv_gpio_get_level((gpio_num_t)pin) ? 1 : 0;
+    return (act_pin_flags & active_high_flag) ? lvl : (uint8_t)!lvl;
+}
+
+static uint32_t s_phase;
+static uint32_t s_timer;     /* ms in the current phase */
+static uint32_t s_no_press;  /* ms without pressure while running */
+static uint32_t s_low;       /* ms below the analog minimum while running */
+
+static void start(uint32_t why)
+{
+    s_phase = PHASE_RUN;
+    s_timer = 0;
+    s_no_press = 0;
+    s_low = 0;
+    start_reason = why;
+    stop_reason = STOP_NONE;
+    starts++;
+}
+
+static void stop(uint32_t why)
+{
+    s_phase = PHASE_STOPPED;
+    s_timer = 0;
+    stop_reason = why;
+    if (why == STOP_NO_PRESSURE) dry_count++;
+    if (why == STOP_LOW_LEVEL) low_count++;
+}
+
+int main(void)
+{
+    apply_config();
+    cfg_ack = cfg_seq;
+    cmd_ack = cmd_seq;
+
+    debounce_t d_press = {0}, d_btn = {0}, d_state = {0};
+    uint8_t btn_prev = 0;
+    uint32_t on_frac_ms = 0;
+
+    /* power on: pump enabled right away */
+    if (act_mode == MODE_OFF) s_phase = PHASE_MODE_OFF;
+    else start(START_POWER);
+
+    version = ULP_VERSION;
+    magic = ULP_MAGIC;
+
+    const uint32_t tick_cycles = TICK_MS * ULP_RISCV_CYCLES_PER_MS;
+    uint32_t next = ULP_RISCV_GET_CCOUNT();
+
+    while (1) {
+        next += tick_cycles;
+        while ((int32_t)(ULP_RISCV_GET_CCOUNT() - next) < 0) { }
+
+        heartbeat++;
+        uptime_ms += TICK_MS;
+
+        /* --- config and commands from the main CPU --- */
+        uint32_t seq = cfg_seq;
+        if (seq != cfg_ack) {
+            apply_config();
+            cfg_ack = seq;
+        }
+
+        seq = cmd_seq;
+        if (seq != cmd_ack) {
+            uint32_t res = 0;
+            (void)cmd_arg;   /* reserved for commands with a parameter; keeps the shared variable */
+            switch (cmd_code) {
+            case CMD_START:
+                if (act_mode == MODE_OFF) res = 1;
+                else start(START_APP);
+                break;
+            case CMD_STOP:
+                if (s_phase == PHASE_RUN) stop(STOP_APP);
+                break;
+            default:
+                res = 1;
+                break;
+            }
+            cmd_result = res;
+            cmd_ack = seq;
+        }
+
+        /* --- inputs (pull-ups: active = 0 on the pin) --- */
+        uint8_t pressure  = debounce(&d_press, read_input(act_pin_pressure, PF_PRESSURE_HIGH), act_debounce_ms);
+        uint8_t btn       = debounce(&d_btn, read_input(act_pin_button, PF_BUTTON_HIGH), BTN_DEB_MS);
+        uint8_t state_on  = debounce(&d_state, read_input(act_pin_state, PF_STATE_HIGH), BTN_DEB_MS);
+        inputs = (uint32_t)pressure | ((uint32_t)btn << 1) | ((uint32_t)state_on << 2);
+
+        /* --- mode --- */
+        if (act_mode == MODE_OFF) {
+            if (s_phase != PHASE_MODE_OFF) {
+                s_phase = PHASE_MODE_OFF;
+                s_timer = 0;
+            }
+        } else if (s_phase == PHASE_MODE_OFF) {
+            start(START_MODE);
+        }
+
+        /* --- start button GPIO10: start now, runs until the shutdown condition --- */
+        if (btn && !btn_prev && act_mode != MODE_OFF) {
+            start(START_BUTTON);
+        }
+        btn_prev = btn;
+
+        /* --- analog level freshness (main CPU writes it every ~250 ms) --- */
+        static uint32_t last_adc_seq, adc_age;
+        uint32_t aseq = adc_seq;
+        if (aseq != last_adc_seq) {
+            last_adc_seq = aseq;
+            adc_age = 0;
+        } else if (adc_age < 0x7FFFFFFFu) {
+            adc_age += TICK_MS;
+        }
+        uint32_t fresh = adc_age < 2000;
+        adc_fresh = fresh;
+
+        /* --- state machine --- */
+        s_timer += TICK_MS;
+        uint32_t pause_left = 0;
+        if (s_phase == PHASE_RUN) {
+            /* shutdown condition: pressure must show up within check_ms */
+            s_no_press = pressure ? 0 : s_no_press + TICK_MS;
+            if (s_no_press >= act_check_ms) {
+                stop(STOP_NO_PRESSURE);
+            } else if (act_max_run_ms && s_timer >= act_max_run_ms) {
+                stop(STOP_MAX_RUN);
+            } else {
+                /* low analog level: not for forced runs (button / app), not with stale data */
+                bool forced = start_reason == START_BUTTON || start_reason == START_APP;
+                if (act_adc_min_mv && fresh && !forced && adc_mv < act_adc_min_mv) {
+                    s_low += TICK_MS;
+                    if (s_low >= act_adc_delay_ms) stop(STOP_LOW_LEVEL);
+                } else {
+                    s_low = 0;
+                }
+            }
+        } else if (s_phase == PHASE_STOPPED && act_pause_ms) {
+            if (s_timer >= act_pause_ms) {
+                start(START_AUTO);
+            } else {
+                pause_left = act_pause_ms - s_timer;
+            }
+        }
+
+        /* --- output --- */
+        uint32_t want = (s_phase == PHASE_RUN);
+        if (want != pump_on) {
+            pump_on = want;
+            write_pump(want);
+        }
+        if (want) {
+            on_frac_ms += TICK_MS;
+            if (on_frac_ms >= 1000) {
+                on_frac_ms -= 1000;
+                total_on_s++;
+            }
+        }
+
+        phase = s_phase;
+        phase_ms = s_timer;
+        no_pressure_ms = (s_phase == PHASE_RUN) ? s_no_press : 0;
+        low_level_ms = (s_phase == PHASE_RUN) ? s_low : 0;
+        pause_left_ms = pause_left;
+    }
+    return 0;
+}
