@@ -16,6 +16,7 @@ import 'pins_card.dart';
 import 'rapture/led_studio.dart';
 import 'rapture/preset_editor.dart';
 import 'rapture/signals_panel.dart';
+import 'rapture/telegram_card.dart';
 import 'signal_card.dart';
 import 'widgets.dart';
 import 'zap_view.dart';
@@ -123,6 +124,7 @@ class _DeviceViewState extends State<DeviceView> {
             if (!d.isRapture) PinsCard(device: d, run: _run),
             _DisplayCard(device: d, run: _run),
             SignalCard(device: d),
+            if (d.isRapture) TelegramCard(device: d, run: _run),
             _wifiCard(context),
             _FirmwareCard(device: d),
             _deviceCard(context),

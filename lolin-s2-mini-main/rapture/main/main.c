@@ -12,6 +12,7 @@
 #include "ota.h"
 #include "serial_api.h"
 #include "settings.h"
+#include "tg.h"
 
 static const char *TAG = "main";
 
@@ -24,5 +25,6 @@ void app_main(void)
     ESP_LOGI(TAG, "Rapture fw %s, id %s", FW_VERSION, device_id());
     display_start();
     net_start();
+    tg_start();          /* Telegram bot, if a token is set */
     ota_mark_valid_when_healthy();
 }

@@ -304,9 +304,8 @@ static cJSON *from_zap(nvs_handle_t h, uint8_t manual_out[8])
     return j;
 }
 
-cJSON *migrate_old_settings(uint8_t manual_out[8], bool *is_zap)
+cJSON *migrate_from(const char *prev, uint8_t manual_out[8], bool *is_zap)
 {
-    const char *prev = previous_program();
     *is_zap = false;
     nvs_handle_t h;
     if (nvs_open("tor", NVS_READONLY, &h) != ESP_OK) return NULL;
@@ -336,4 +335,9 @@ void migrate_seed_channels(const uint8_t manual[8])
     nvs_set_blob(h, "rchan", sv, sizeof(sv));
     nvs_commit(h);
     nvs_close(h);
+}
+
+cJSON *migrate_old_settings(uint8_t manual_out[8], bool *is_zap)
+{
+    return migrate_from(previous_program(), manual_out, is_zap);
 }

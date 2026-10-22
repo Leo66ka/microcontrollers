@@ -1,10 +1,10 @@
 idf_component_register(SRCS "main.c" "settings.c" "store.c" "cfg.c" "io.c" "sig.c" "fx.c" "font.c"
                             "migrate.c" "mod.c" "mod_pump.c" "mod_inverter.c" "mod_catalog.c" "ulp_link.c" "inverter.c"
-                            "api.c" "net.c" "serial_api.c" "ssd1306.c" "ota.c" "display.c" "clock.c" "board.c"
+                            "tg.c" "api.c" "net.c" "serial_api.c" "ssd1306.c" "ota.c" "display.c" "clock.c" "board.c"
                        INCLUDE_DIRS "."
                        EMBED_TXTFILES "preset.json"
                        REQUIRES ulp esp_driver_gpio esp_driver_i2c esp_driver_ledc esp_driver_uart esp_wifi esp_netif
-                                esp_http_server nvs_flash json esp_timer app_update esp_adc mbedtls spi_flash)
+                                esp_http_server nvs_flash json esp_timer app_update esp_adc mbedtls spi_flash esp_http_client)
 
 # ULP-RISC-V program of the pump_guard module
 set(ulp_app_name ulp_${COMPONENT_NAME})

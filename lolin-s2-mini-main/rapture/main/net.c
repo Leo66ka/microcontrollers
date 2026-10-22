@@ -492,6 +492,18 @@ static void mdns_setup(void)
     net_update_name();
 }
 
+static char s_tgbot[48];
+
+/* tg.c: the bot this board serves ("" = none); published so boards with the same bot elect one poller */
+void net_set_tgbot(const char *bot)
+{
+    snprintf(s_tgbot, sizeof(s_tgbot), "%s", bot ? bot : "");
+    if (mdns_service_exists("_tor", "_tcp", NULL)) {
+        if (s_tgbot[0]) mdns_service_txt_item_set("_tor", "_tcp", "tgbot", s_tgbot);
+        else mdns_service_txt_item_remove("_tor", "_tcp", "tgbot");
+    }
+}
+
 void net_update_name(void)
 {
     settings_t *s = settings_get();
@@ -506,6 +518,7 @@ void net_update_name(void)
         {"fw", FW_VERSION},
     };
     mdns_service_add(s->name, "_tor", "_tcp", 80, txt, sizeof(txt) / sizeof(txt[0]));
+    if (s_tgbot[0]) mdns_service_txt_item_set("_tor", "_tcp", "tgbot", s_tgbot);
 }
 
 /* ------------------------------------------------------------------ HTTP */

@@ -16,6 +16,7 @@
 #include <time.h>
 #include "cJSON.h"
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -31,11 +32,13 @@
 #include "fx.h"
 #include "io.h"
 #include "mod.h"
+#include "migrate.h"
 #include "net.h"
 #include "ota.h"
 #include "serial_api.h"
 #include "settings.h"
 #include "sig.h"
+#include "tg.h"
 
 static const char *TAG = "api";
 static SemaphoreHandle_t s_lock;
@@ -90,6 +93,8 @@ static cJSON *info_json(void)
     cJSON_AddStringToObject(o, "build", esp_app_get_description()->time);
     cJSON_AddStringToObject(o, "reset_reason", reset_reason_str(esp_reset_reason()));
     cJSON_AddNumberToObject(o, "free_heap", heap_caps_get_free_size(MALLOC_CAP_DEFAULT));
+    cJSON_AddNumberToObject(o, "free_internal", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(o, "min_internal", heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
     cJSON *w = cJSON_AddObjectToObject(o, "wifi");
     cJSON_AddBoolToObject(w, "configured", s->net_count > 0);
     cJSON_AddStringToObject(w, "ssid", ni.cur_ssid);
@@ -297,6 +302,22 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
         display_config_changed();
         return cfg_json();
     }
+    /* migrate {from: "pump_controller" | "zap_wizzarding"}: rebuild the preset from the old
+     * program's settings still kept in NVS (replaces the current preset) */
+    if (!strcmp(cmd, "migrate")) {
+        cJSON *f = cJSON_GetObjectItem(req, "from");
+        if (!cJSON_IsString(f)) { *err = "from: pump_controller / zap_wizzarding"; return NULL; }
+        uint8_t manual[8];
+        bool zap = false;
+        cJSON *p = migrate_from(f->valuestring, manual, &zap);
+        if (!p) { *err = "no settings of that program on this board"; return NULL; }
+        if (zap) migrate_seed_channels(manual);
+        const char *e = cfg_set_json(p, true);
+        cJSON_Delete(p);
+        if (e) { *err = e; return NULL; }
+        display_config_changed();
+        return cfg_json();
+    }
     if (!strcmp(cmd, "patch_preset")) {
         const char *e = cfg_patch(req, true);
         if (e) { *err = e; return NULL; }
@@ -392,6 +413,37 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
     if (!strcmp(cmd, "display_wake")) {
         display_wake();
         return cJSON_CreateString("screen on");
+    }
+    /* the screen as text (Telegram bot of another board asks this) */
+    if (!strcmp(cmd, "screen_text")) {
+        cJSON *o = cJSON_CreateObject();
+        char *t = malloc(1600);
+        if (t) display_text(t, 1600);
+        cJSON_AddStringToObject(o, "name", s->name);
+        cJSON_AddStringToObject(o, "text", t ? t : "");
+        free(t);
+        return o;
+    }
+    /* Telegram bot: set_telegram {token} ("" = off); the token is never sent back */
+    if (!strcmp(cmd, "get_telegram")) return tg_status_json();
+    /* logs {lines}: the last log lines (also over Wi-Fi) */
+    if (!strcmp(cmd, "logs")) {
+        char (*lines)[100] = malloc(24 * 100);
+        if (!lines) { *err = "no memory"; return NULL; }
+        uint32_t want = 24;
+        get_u32(req, "lines", &want);
+        int n = serial_api_last_logs(lines, want > 24 ? 24 : (int)want);
+        cJSON *a = cJSON_CreateArray();
+        for (int i = 0; i < n; i++) cJSON_AddItemToArray(a, cJSON_CreateString(lines[i]));
+        free(lines);
+        return a;
+    }
+    if (!strcmp(cmd, "set_telegram")) {
+        cJSON *t = cJSON_GetObjectItem(req, "token");
+        if (!cJSON_IsString(t)) { *err = "token required (\"\" = off)"; return NULL; }
+        const char *e = tg_set_token(t->valuestring);
+        if (e) { *err = e; return NULL; }
+        return tg_status_json();
     }
     if (!strcmp(cmd, "get_screen")) {
         cJSON *o = cJSON_CreateObject();
@@ -523,7 +575,8 @@ char *api_handle(const char *request, const char *transport)
             if (strcmp(cmd->valuestring, "status") && strcmp(cmd->valuestring, "info") &&
                 strcmp(cmd->valuestring, "ping") && strcmp(cmd->valuestring, "get_screen") &&
                 strcmp(cmd->valuestring, "led_frame") && strcmp(cmd->valuestring, "led_pixels") &&
-                strcmp(cmd->valuestring, "net_live")) {
+                strcmp(cmd->valuestring, "net_live") &&
+                strcmp(cmd->valuestring, "screen_text") && strcmp(cmd->valuestring, "get_telegram")) {
                 ESP_LOGI(TAG, "[%s] %s -> %s", transport, cmd->valuestring, err ? err : "ok");
             }
             cJSON_AddBoolToObject(reply, "ok", err == NULL);

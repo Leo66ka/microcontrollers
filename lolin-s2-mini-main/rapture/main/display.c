@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -168,7 +169,7 @@ static void render(const line_t *l, int n)
 
 static void display_task(void *arg)
 {
-    static line_t lines[MAX_LINES];
+    EXT_RAM_BSS_ATTR static line_t lines[MAX_LINES];
     int64_t last_page_us = esp_timer_get_time();
     s_last_wake_us = last_page_us;
     uint32_t seen = sig_changes();
@@ -229,4 +230,23 @@ void display_screen_json(cJSON *o)
     cJSON_AddNumberToObject(o, "width", 128);
     cJSON_AddNumberToObject(o, "height", 64);
     cJSON_AddStringToObject(o, "fb", (const char *)b64);
+}
+
+/* everything the screen shows (all pages), one line per row; the first line is the name */
+int display_text(char *out, size_t size)
+{
+    EXT_RAM_BSS_ATTR static line_t lines[MAX_LINES];
+    net_info_t ni;
+    net_get_info(&ni);
+    int n = build(lines, &ni);
+    size_t o = 0;
+    out[0] = 0;
+    for (int i = 0; i < n && o + 1 < size; i++) {
+        int w = snprintf(out + o, size - o, "%s%s", i ? "\n" : "", lines[i].text);
+        if (w < 0) break;
+        o += (size_t)w;
+    }
+    if (o >= size) o = size - 1;
+    out[o] = 0;
+    return (int)o;
 }

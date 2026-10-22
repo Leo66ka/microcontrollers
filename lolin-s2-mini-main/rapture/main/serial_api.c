@@ -25,6 +25,7 @@
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "tinyusb_cdc_acm.h"
+#include "esp_attr.h"
 #include "api.h"
 #include "serial_api.h"
 
@@ -60,10 +61,10 @@ static void usb_write(const char *data, size_t len)
 }
 
 /* Last log lines for the OLED ("I tag: message", without timestamp) */
-#define LOG_RING 4
-static char s_log_ring[LOG_RING][48];
+#define LOG_RING 24
+static char s_log_ring[LOG_RING][100];   /* internal RAM: logs come also while the flash cache is off */
 static int s_log_head;
-static char s_log_cur[48];
+static char s_log_cur[100];
 static size_t s_log_cur_len;
 static portMUX_TYPE s_log_mux = portMUX_INITIALIZER_UNLOCKED;
 
@@ -76,7 +77,7 @@ static void log_capture(const char *s, size_t len)
             s_log_cur[s_log_cur_len] = 0;
             /* "I (12345) tag: msg" -> "I tag: msg" */
             const char *line = s_log_cur;
-            char out[48];
+            char out[100];
             const char *ts = strstr(line, ") ");
             if (line[0] && line[1] == ' ' && line[2] == '(' && ts) {
                 snprintf(out, sizeof(out), "%c %s", line[0], ts + 2);
@@ -98,7 +99,7 @@ static void log_capture(const char *s, size_t len)
     taskEXIT_CRITICAL(&s_log_mux);
 }
 
-int serial_api_last_logs(char out[][48], int max)
+int serial_api_last_logs(char out[][100], int max)
 {
     if (max > LOG_RING) max = LOG_RING;
     int n = 0;

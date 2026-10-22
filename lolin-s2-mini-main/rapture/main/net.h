@@ -23,7 +23,8 @@ typedef struct {
 void net_start(void);
 void net_reconnect(void);       /* saved networks changed: re-evaluate */
 void net_connect_to(const char *ssid);   /* switch to this saved network now */
-void net_update_name(void);     /* after set_name: refresh mDNS */
+void net_update_name(void);
+void net_set_tgbot(const char *bot);   /* Telegram bot username in mDNS ("" = none) */     /* after set_name: refresh mDNS */
 void net_get_info(net_info_t *out);
 cJSON *net_scan_json(void);
 cJSON *net_live_json(int samples);   /* signal + internet check; calling it speeds up sampling for 6 s */
