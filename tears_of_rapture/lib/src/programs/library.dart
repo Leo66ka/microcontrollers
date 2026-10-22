@@ -398,6 +398,24 @@ class ProgramLibrary extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// ESP-IDF reads sdkconfig.defaults only when the build has no sdkconfig yet.
+  /// After the program's defaults changed (e.g. "Обновить из папки"), the old
+  /// sdkconfig would silently keep the old options: rebuild from scratch.
+  void _dropStaleSdkconfig(Program p, Directory b, void Function(String) onLine) {
+    final cfg = File('${b.path}/sdkconfig');
+    if (!cfg.existsSync()) return;
+    final built = cfg.lastModifiedSync();
+    final changed = p.src
+        .listSync()
+        .whereType<File>()
+        .where((f) => f.uri.pathSegments.last.startsWith('sdkconfig.defaults'))
+        .any((f) => f.lastModifiedSync().isAfter(built));
+    if (!changed) return;
+    // Sub-builds (bootloader, ULP) cache the old options too: start clean.
+    onLine('sdkconfig.defaults изменился: сборка начинается с чистой папки');
+    b.deleteSync(recursive: true);
+  }
+
   /// Compiles the program with ESP-IDF for chip [target] (default: the one in
   /// sdkconfig.defaults). Output lines go to [onLine].
   Future<bool> build(
@@ -410,6 +428,7 @@ class ProgramLibrary extends ChangeNotifier {
     busy[p.id] = 'Сборка ($t)…';
     notifyListeners();
     try {
+      _dropStaleSdkconfig(p, b, onLine);
       onLine('> idf.py build  (${p.project} ${p.version}, $t)');
       final code = await toolchain.run(
         [

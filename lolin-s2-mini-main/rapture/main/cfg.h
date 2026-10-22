@@ -84,7 +84,7 @@ typedef struct {
     pin_type_t type;
     uint8_t  gpio[3];       /* first one names the pin; rgb r,g,b; i2c sda,scl; uart tx,rx */
     uint8_t  ngpio;
-    char     label[32];
+    char     label[64];   /* UTF-8: 31 Cyrillic letters */
     bool     active_low;    /* in / out / pwm, rgb: common anode */
     uint8_t  pull;          /* in: 0 none, 1 up, 2 down */
     uint16_t debounce_ms;
@@ -120,7 +120,7 @@ typedef struct {
 
 typedef struct {
     char     id[16];
-    char     name[32];
+    char     name[64];
     char     icon[24];
     char     unit[8];
     bool     is_value;      /* "value" (number) or "bool" */

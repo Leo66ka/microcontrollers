@@ -1,0 +1,22 @@
+/*
+ * Remote access through an MQTT broker (e.g. EMQX Cloud): the board keeps one
+ * outgoing TLS connection, so no VPN or open ports are needed anywhere.
+ *
+ * Topics (<id> = device_id(), e.g. "tor-4b59a2"):
+ *   tor/<id>/req     app -> board: the same JSON commands as POST /api
+ *   tor/<id>/res     board -> app: the replies (matched by "id")
+ *   tor/<id>/status  retained {"online":true|false, id, name, ...}; the broker
+ *                    publishes online:false by itself when the board drops off
+ *
+ * The broker address and login are set by the app (set_cloud) and kept in NVS;
+ * the password is never sent back. Nothing is built into the firmware.
+ */
+#pragma once
+#include <stdbool.h>
+#include "cJSON.h"
+
+void cloud_start(void);
+
+/* host "" turns remote access off; pass NULL keeps the saved password */
+const char *cloud_set(const char *host, int port, const char *user, const char *pass);
+cJSON *cloud_status_json(void);

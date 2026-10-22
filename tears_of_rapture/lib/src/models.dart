@@ -71,6 +71,7 @@ class DeviceInfo {
       otaMaxSize = _i(_m(j['ota'])['max_size']),
       resetReason = _s(j['reset_reason']),
       freeHeap = _i(j['free_heap']),
+      cloud = j['cloud'] is Map ? (j['cloud'] as Map) : null,
       wifi = WifiInfo.fromJson(_m(j['wifi']));
 
   final String id;
@@ -89,6 +90,10 @@ class DeviceInfo {
   otaRolledBack; // the last update failed and the old firmware came back
   final int otaMaxSize;
   final String resetReason;
+
+  /// Remote access state (get_cloud), null on firmware without it.
+  final Map? cloud;
+  bool get cloudConnected => cloud?['connected'] == true;
 
   String get buildStamp => '$date $build';
 

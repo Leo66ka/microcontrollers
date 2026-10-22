@@ -623,6 +623,14 @@ static esp_err_t h_ws(httpd_req_t *req)
     return e;
 }
 
+static httpd_handle_t s_httpd;
+
+int net_run_in_http_task(void (*fn)(void *), void *arg)
+{
+    if (!s_httpd) return -1;
+    return httpd_queue_work(s_httpd, fn, arg) == ESP_OK ? 0 : -1;
+}
+
 static void http_start(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
@@ -630,6 +638,7 @@ static void http_start(void)
     cfg.lru_purge_enable = true;
     httpd_handle_t srv;
     ESP_ERROR_CHECK(httpd_start(&srv, &cfg));
+    s_httpd = srv;
 
     httpd_uri_t uris[] = {
         {.uri = "/api",   .method = HTTP_POST,    .handler = h_api_post},

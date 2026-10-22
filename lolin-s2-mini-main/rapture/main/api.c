@@ -9,6 +9,7 @@
  *           led_clear {pin}, led_frame {pin}
  * Common:   ping, info, status, net_live, get_display/set_display/display_wake/get_screen,
  *           set_time, set_name, wifi_*, factory_reset, reboot, bootloader, stall
+ * Remote:   get_cloud, set_cloud {host, port, user, pass} (MQTT broker, see cloud.h)
  */
 #include <math.h>
 #include <stdlib.h>
@@ -28,6 +29,7 @@
 #include "board.h"
 #include "cfg.h"
 #include "clock.h"
+#include "cloud.h"
 #include "display.h"
 #include "fx.h"
 #include "io.h"
@@ -117,6 +119,7 @@ static cJSON *info_json(void)
     cJSON_AddStringToObject(w, "mdns", ni.hostname);
     cJSON_AddStringToObject(o, "date", esp_app_get_description()->date);
     ota_info_json(o);
+    cJSON_AddItemToObject(o, "cloud", cloud_status_json());
     return o;
 }
 
@@ -187,7 +190,7 @@ static cJSON *hw_json(void)
         static const char *const part[PIN_TYPES][3] = {
             {""}, {""}, {""}, {"R", "G", "B"}, {""}, {""}, {"SDA", "SCL"}, {"TX", "RX"}};
         for (int k = 0; k < p->ngpio; k++) {
-            char label[48];
+            char label[72];
             snprintf(label, sizeof(label), "%s%s%s", p->label[0] ? p->label : pin_type_str(p->type),
                      part[p->type][k] && part[p->type][k][0] ? " " : "", part[p->type][k] ? part[p->type][k] : "");
             board_add_use(used, p->gpio[k] == 0 ? -1 : p->gpio[k], pin_type_str(p->type), label);
@@ -438,6 +441,20 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
         free(lines);
         return a;
     }
+    /* Remote access: set_cloud {host, port, user, pass} (host "" = off, no pass = keep it) */
+    if (!strcmp(cmd, "get_cloud")) return cloud_status_json();
+    if (!strcmp(cmd, "set_cloud")) {
+        cJSON *h = cJSON_GetObjectItem(req, "host");
+        cJSON *p = cJSON_GetObjectItem(req, "port");
+        cJSON *u = cJSON_GetObjectItem(req, "user");
+        cJSON *pw = cJSON_GetObjectItem(req, "pass");
+        if (!cJSON_IsString(h)) { *err = "host required (\"\" = off)"; return NULL; }
+        const char *e = cloud_set(h->valuestring, cJSON_IsNumber(p) ? p->valueint : 8883,
+                                  cJSON_IsString(u) ? u->valuestring : "",
+                                  cJSON_IsString(pw) ? pw->valuestring : NULL);
+        if (e) { *err = e; return NULL; }
+        return cloud_status_json();
+    }
     if (!strcmp(cmd, "set_telegram")) {
         cJSON *t = cJSON_GetObjectItem(req, "token");
         if (!cJSON_IsString(t)) { *err = "token required (\"\" = off)"; return NULL; }
@@ -576,7 +593,8 @@ char *api_handle(const char *request, const char *transport)
                 strcmp(cmd->valuestring, "ping") && strcmp(cmd->valuestring, "get_screen") &&
                 strcmp(cmd->valuestring, "led_frame") && strcmp(cmd->valuestring, "led_pixels") &&
                 strcmp(cmd->valuestring, "net_live") &&
-                strcmp(cmd->valuestring, "screen_text") && strcmp(cmd->valuestring, "get_telegram")) {
+                strcmp(cmd->valuestring, "screen_text") && strcmp(cmd->valuestring, "get_telegram") &&
+                strcmp(cmd->valuestring, "get_cloud") && strcmp(cmd->valuestring, "logs")) {
                 ESP_LOGI(TAG, "[%s] %s -> %s", transport, cmd->valuestring, err ? err : "ok");
             }
             cJSON_AddBoolToObject(reply, "ok", err == NULL);

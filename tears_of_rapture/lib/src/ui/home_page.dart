@@ -5,6 +5,7 @@ import '../link/serial_link.dart';
 import '../models.dart';
 import '../registry.dart';
 import '../programs/library.dart';
+import 'cloud_dialog.dart';
 import 'device_page.dart';
 import 'programs_page.dart';
 import 'widgets.dart';
@@ -138,6 +139,7 @@ class _HomePageState extends State<HomePage> {
                     ],
                   ),
                   actions: [
+                    CloudButton(registry: reg),
                     IconButton(
                       tooltip: 'Добавить по адресу',
                       icon: const Icon(Icons.add_link),
@@ -388,19 +390,20 @@ class _DeviceTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
                       children: [
-                        if (serialSupported) ...[
+                        if (serialSupported)
                           LinkChip(label: 'USB', active: device.hasUsb),
-                          const SizedBox(width: 6),
-                        ],
                         LinkChip(label: 'Wi-Fi', active: device.hasWifi),
+                        LinkChip(label: 'Интернет', active: device.hasCloud),
                       ],
                     ),
                   ],
                 ),
               ),
-              if (!device.hasUsb && !device.hasWifi)
+              if (!device.hasUsb && !device.hasWifi && !device.hasCloud)
                 IconButton(
                   tooltip: 'Забыть контроллер',
                   icon: const Icon(Icons.delete_outline),

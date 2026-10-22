@@ -7,6 +7,7 @@
 #include "api.h"
 #include "cfg.h"
 #include "clock.h"
+#include "cloud.h"
 #include "display.h"
 #include "net.h"
 #include "ota.h"
@@ -26,5 +27,6 @@ void app_main(void)
     display_start();
     net_start();
     tg_start();          /* Telegram bot, if a token is set */
+    cloud_start();       /* remote access through the MQTT broker, if set */
     ota_mark_valid_when_healthy();
 }

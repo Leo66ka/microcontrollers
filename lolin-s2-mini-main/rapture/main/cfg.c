@@ -71,6 +71,17 @@ static void jstr(cJSON *o, const char *k, char *dst, size_t n, const char *def)
     cJSON *v = cJSON_GetObjectItem(o, k);
     const char *s = cJSON_IsString(v) ? v->valuestring : def;
     snprintf(dst, n, "%s", s ? s : "");
+    /* cut at a whole UTF-8 character: a half letter breaks the JSON for the app */
+    size_t len = strlen(dst);
+    if (len == n - 1) {
+        size_t start = len;
+        while (start > 0 && ((uint8_t)dst[start - 1] & 0xC0) == 0x80) start--;
+        if (start > 0) {
+            uint8_t lead = (uint8_t)dst[start - 1];
+            size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
+            if (len - (start - 1) < need) dst[start - 1] = 0;
+        }
+    }
 }
 
 static int str_index(const char *s, const char *const *names, int n)

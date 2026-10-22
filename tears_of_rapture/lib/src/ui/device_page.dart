@@ -18,6 +18,7 @@ import 'rapture/preset_editor.dart';
 import 'rapture/signals_panel.dart';
 import 'rapture/telegram_card.dart';
 import 'signal_card.dart';
+import 'board_cloud_card.dart';
 import 'widgets.dart';
 import 'zap_view.dart';
 import 'wifi_dialog.dart';
@@ -126,6 +127,7 @@ class _DeviceViewState extends State<DeviceView> {
             SignalCard(device: d),
             if (d.isRapture) TelegramCard(device: d, run: _run),
             _wifiCard(context),
+            BoardCloudCard(device: d),
             _FirmwareCard(device: d),
             _deviceCard(context),
           ];
@@ -190,6 +192,12 @@ class _DeviceViewState extends State<DeviceView> {
                       icon: const Icon(Icons.wifi),
                       enabled: d.hasWifi,
                     ),
+                    if (d.hasCloud)
+                      ButtonSegment(
+                        value: LinkKind.cloud,
+                        label: const Text('Интернет'),
+                        icon: const Icon(Icons.cloud),
+                      ),
                   ],
                   selected: {d.link?.kind ?? d.preferred},
                   emptySelectionAllowed: true,

@@ -1,0 +1,169 @@
+import 'package:flutter/material.dart';
+
+import '../link/cloud_link.dart';
+import '../registry.dart';
+
+/// Cloud icon for the app bar: green when the app is connected to the broker.
+class CloudButton extends StatelessWidget {
+  const CloudButton({super.key, required this.registry});
+
+  final DeviceRegistry registry;
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = registry.cloud;
+    final ok = hub?.connected == true;
+    final set = hub?.config.isSet == true;
+    return IconButton(
+      tooltip: !set
+          ? 'Интернет-доступ не настроен'
+          : ok
+          ? 'Облако подключено'
+          : (hub?.error ?? 'Подключаюсь к облаку…'),
+      icon: Icon(
+        !set ? Icons.cloud_off : (ok ? Icons.cloud_done : Icons.cloud_sync),
+        color: ok ? const Color(0xFF2ECC71) : null,
+      ),
+      onPressed: () => showDialog(
+        context: context,
+        builder: (_) => CloudDialog(registry: registry),
+      ),
+    );
+  }
+}
+
+class CloudDialog extends StatefulWidget {
+  const CloudDialog({super.key, required this.registry});
+
+  final DeviceRegistry registry;
+
+  @override
+  State<CloudDialog> createState() => _CloudDialogState();
+}
+
+class _CloudDialogState extends State<CloudDialog> {
+  late final CloudConfig _c = widget.registry.cloud?.config ?? CloudConfig.empty;
+  late final _host = TextEditingController(text: _c.host);
+  late final _port = TextEditingController(text: '${_c.port}');
+  late final _user = TextEditingController(text: _c.user);
+  late final _pass = TextEditingController(text: _c.pass);
+  bool _showPass = false;
+  late bool _edit = !_c.isSet;
+
+  @override
+  void dispose() {
+    _host.dispose();
+    _port.dispose();
+    _user.dispose();
+    _pass.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save({bool off = false}) async {
+    await widget.registry.setCloudConfig(
+      off
+          ? null
+          : CloudConfig(
+              host: _host.text.trim(),
+              port: int.tryParse(_port.text.trim()) ?? 8883,
+              user: _user.text.trim(),
+              pass: _pass.text,
+            ),
+    );
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return ListenableBuilder(
+      listenable: widget.registry,
+      builder: (context, _) {
+        final hub = widget.registry.cloud;
+        final online = hub?.presence.values.where((p) => p.online).toList() ?? [];
+        return AlertDialog(
+          title: const Text('Доступ через интернет'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    hub == null || !hub.config.isSet
+                        ? 'Брокер не задан. Введите данные своего брокера EMQX: '
+                              'адрес (Overview → Address), порт TLS 8883, логин и пароль '
+                              '(Access Control → Authentication). Они хранятся в '
+                              'связке ключей системы, не в файлах.'
+                        : hub.connected
+                        ? 'Приложение подключено к облаку.'
+                        : (hub.error ?? 'Подключаюсь…'),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    online.isEmpty
+                        ? 'Контроллеров в облаке пока нет. Чтобы контроллер появился, '
+                              'на его странице в разделе «Облако (EMQX)» введите те же '
+                              'адрес, логин и пароль (нужны прошивка rapture и Wi-Fi).'
+                        : 'В облаке: ${online.map((p) => p.name.isEmpty ? p.id : p.name).join(', ')}',
+                    style: t.textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  if (!_edit)
+                    TextButton.icon(
+                      icon: const Icon(Icons.edit),
+                      label: const Text('Изменить брокер'),
+                      onPressed: () => setState(() => _edit = true),
+                    )
+                  else ...[
+                    TextField(
+                      controller: _host,
+                      decoration: const InputDecoration(labelText: 'Адрес'),
+                    ),
+                    TextField(
+                      controller: _port,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Порт (TLS)'),
+                    ),
+                    TextField(
+                      controller: _user,
+                      decoration: const InputDecoration(labelText: 'Логин'),
+                    ),
+                    TextField(
+                      controller: _pass,
+                      obscureText: !_showPass,
+                      decoration: InputDecoration(
+                        labelText: 'Пароль',
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _showPass ? Icons.visibility_off : Icons.visibility,
+                          ),
+                          onPressed: () =>
+                              setState(() => _showPass = !_showPass),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            if (_edit && _c.isSet)
+              TextButton(
+                onPressed: () => _save(off: true),
+                child: const Text('Отключить'),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Закрыть'),
+            ),
+            if (_edit)
+              FilledButton(onPressed: _save, child: const Text('Сохранить')),
+          ],
+        );
+      },
+    );
+  }
+}

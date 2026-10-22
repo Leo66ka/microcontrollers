@@ -208,14 +208,23 @@ class UsbFlasher {
     await registry.pauseUsb(); // the app must not hold the port
     try {
       // 1. ROM download mode
-      final rom = await _enterDownloadMode(portPath, onLine, stage);
+      var rom = await _enterDownloadMode(portPath, onLine, stage);
       if (rom == null) return false;
       onLine('Режим прошивки: ${rom.path}');
       await Future.delayed(const Duration(milliseconds: 500));
 
-      // 2. which chip: the program is built for it (S2 and S3 boards look alike)
+      // 2. which chip: the program is built for it (S2 and S3 boards look alike).
+      // The S2 ROM (USB-OTG, 303A:0002) is known by its USB id. Asking it with a
+      // separate esptool run would not do: the S2 leaves download mode ~2 s after
+      // esptool lets the port go, so the write would find no port.
       stage('Определение чипа');
-      final target = await detectChip(rom, onLine) ?? program.target;
+      final String target;
+      if (rom.isUsbJtag) {
+        target = await detectChip(rom, onLine) ?? program.target;
+      } else {
+        target = 'esp32s2';
+        onLine('Чип на плате: ESP32S2 (по USB)');
+      }
       if (!program.isBuiltFor(target)) {
         if (ensureBuilt == null) {
           onLine('Программа не собрана для $target: сначала «Собрать».');
@@ -226,6 +235,19 @@ class UsbFlasher {
         if (!await ensureBuilt(target)) return false;
       }
       final build = program.buildFor(target);
+
+      // The board may have left download mode meanwhile (a build takes minutes).
+      if (!_ports().any((p) => p.path == rom!.path && p.isBootloader)) {
+        final app = await _waitFor(
+          (p) => !p.isBootloader,
+          const Duration(seconds: 5),
+        );
+        onLine('Плата вышла из режима прошивки: перевожу снова');
+        rom = await _enterDownloadMode(app?.path ?? portPath, onLine, stage);
+        if (rom == null) return false;
+        await Future.delayed(const Duration(milliseconds: 500));
+      }
+      final romPort = rom;
 
       // 3. esptool (uses build/flash_args: bootloader, partition table, otadata, app)
       stage(erase ? 'Очистка памяти и запись' : 'Запись', value: 0);
@@ -246,15 +268,15 @@ class UsbFlasher {
           '--chip',
           target,
           '-p',
-          rom.path,
+          romPort.path,
           '-b',
           '460800',
           '--before',
-          _before(rom),
+          _before(romPort),
           '--after',
           // a USB-Serial-JTAG chip reset keeps the S3 in download mode: the
           // watchdog reset starts the new program
-          rom.isUsbJtag ? 'watchdog_reset' : 'hard_reset',
+          romPort.isUsbJtag ? 'watchdog_reset' : 'hard_reset',
           'write_flash',
           if (erase) '--erase-all',
           '@flash_args',

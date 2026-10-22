@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device.dart';
+import 'link/cloud_link.dart';
 import 'link/http_link.dart';
 import 'link/link.dart';
 import 'link/serial_link.dart';
@@ -20,6 +21,9 @@ class DeviceRegistry extends ChangeNotifier {
   final devices = <String, PumpDevice>{};
 
   BonsoirDiscovery? _mdns;
+
+  /// Remote access through the MQTT broker (null until start()).
+  CloudHub? cloud;
   Timer? _usbTimer;
   Timer? _manualTimer;
   final _usbBusy = <String>{};
@@ -88,6 +92,7 @@ class DeviceRegistry extends ChangeNotifier {
       (_) => _probeManual(),
     );
     _startMdns();
+    _startCloud(await CloudConfig.load());
     // Some phones (Android NSD) find nothing over mDNS: scan the network too,
     // at start and every 2 minutes while no controller is on Wi-Fi.
     Future.delayed(const Duration(seconds: 4), scanLan);
@@ -274,6 +279,26 @@ class DeviceRegistry extends ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------------------ cloud
+
+  void _startCloud(CloudConfig c) {
+    final hub = CloudHub(c);
+    cloud = hub;
+    hub.addListener(notifyListeners);
+    hub.presenceStream.listen((p) {
+      final d = _device(p.id);
+      if (p.name.isNotEmpty && d.info == null) d.cachedName = p.name;
+      if (p.online) d.attachCloud(CloudLink(hub, p.id));
+    });
+    hub.start();
+  }
+
+  /// New broker address or login for the app (null = remote access off).
+  Future<void> setCloudConfig(CloudConfig? c) async {
+    await CloudConfig.save(c);
+    await cloud?.reconfigure(c ?? CloudConfig.empty);
+  }
+
   void _afterInfo(PumpDevice dev, Map info) {
     // The device told us its Wi-Fi address (e.g. over USB): use it too.
     final wifi = info['wifi'];
@@ -418,6 +443,7 @@ class DeviceRegistry extends ChangeNotifier {
 
   /// Stops discovery and closes all links, waiting for the native side.
   Future<void> close() async {
+    await cloud?.stop();
     _usbTimer?.cancel();
     _manualTimer?.cancel();
     _lanTimer?.cancel();

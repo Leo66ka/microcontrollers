@@ -4,10 +4,14 @@ library;
 
 import 'dart:async';
 
-enum LinkKind { usb, wifi }
+enum LinkKind { usb, wifi, cloud }
 
 extension LinkKindLabel on LinkKind {
-  String get label => this == LinkKind.usb ? 'USB' : 'Wi-Fi';
+  String get label => switch (this) {
+    LinkKind.usb => 'USB',
+    LinkKind.wifi => 'Wi-Fi',
+    LinkKind.cloud => 'Интернет',
+  };
 }
 
 /// The controller answered `ok: false`.

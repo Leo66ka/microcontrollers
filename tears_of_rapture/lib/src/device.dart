@@ -50,6 +50,7 @@ class PumpDevice extends ChangeNotifier {
 
   SerialLink? _usb;
   ControllerLink? _wifi;
+  ControllerLink? _cloud; // through the MQTT broker, from anywhere
   StreamSubscription<String>? _usbLogSub;
 
   /// Which transport the user wants; falls back to the other one.
@@ -75,16 +76,22 @@ class PumpDevice extends ChangeNotifier {
   ControllerLink? get wifi => _wifi;
   bool get hasUsb => _usb?.isOpen == true;
   bool get hasWifi => _wifi?.isOpen == true;
+  bool get hasCloud => _cloud?.isOpen == true;
+  bool get viaCloud => link?.kind == LinkKind.cloud;
 
   ControllerLink? get link {
     if (preferred == LinkKind.usb && hasUsb) return _usb;
     if (preferred == LinkKind.wifi && hasWifi) return _wifi;
-    return hasUsb ? _usb : (hasWifi ? _wifi : null);
+    if (preferred == LinkKind.cloud && hasCloud) return _cloud;
+    if (hasUsb) return _usb;
+    if (hasWifi) return _wifi;
+    return hasCloud ? _cloud : null; // only when not reachable directly
   }
 
   bool get online =>
       lastOk != null &&
-      DateTime.now().difference(lastOk!) < const Duration(seconds: 4);
+      DateTime.now().difference(lastOk!) <
+          Duration(seconds: viaCloud ? 25 : 4);
 
   // ------------------------------------------------------------ links
 
@@ -117,6 +124,21 @@ class PumpDevice extends ChangeNotifier {
     addAppLog('Wi-Fi: ${l.address}');
     _syncTime(l);
     _ensurePolling();
+    notifyListeners();
+  }
+
+  void attachCloud(ControllerLink l) {
+    if (_cloud != null) return;
+    _cloud = l;
+    addAppLog('Интернет: доступен через облако');
+    _ensurePolling();
+    notifyListeners();
+  }
+
+  void dropCloud() {
+    if (_cloud == null) return;
+    _cloud?.close();
+    _cloud = null;
     notifyListeners();
   }
 
@@ -167,15 +189,17 @@ class PumpDevice extends ChangeNotifier {
     if (_disposed) return;
     _tick++;
     final fast = _focus > 0;
-    if (!fast && _tick % 4 != 0) {
-      return; // 2 s in the list, 0.5 s on the detail page
-    }
+    // Local: 0.5 s on the detail page, 2 s in the list.
+    // Internet: 2 s and 10 s (the broker's free traffic is limited).
+    final cloud = viaCloud;
+    if (_tick % (cloud ? (fast ? 4 : 20) : (fast ? 1 : 4)) != 0) return;
     if (_busy || link == null) return;
     _busy = true;
     try {
       final fastInfo =
           _fastInfoUntil != null && DateTime.now().isBefore(_fastInfoUntil!);
-      if (info == null || _tick % (fastInfo ? 4 : 20) == 0) {
+      if (info == null ||
+          _tick % (fastInfo ? 4 : (cloud ? 120 : 20)) == 0) {
         await refreshInfo(quiet: true);
       }
       if (isRapture) {
@@ -681,6 +705,7 @@ class PumpDevice extends ChangeNotifier {
     _usbLogSub?.cancel();
     _usb?.close();
     _wifi?.close();
+    _cloud?.close();
     super.dispose();
   }
 }

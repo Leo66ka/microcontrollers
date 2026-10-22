@@ -1,0 +1,326 @@
+/// Remote access through the MQTT broker: works from anywhere with internet,
+/// no VPN. One [CloudHub] connection per app; one [CloudLink] per controller.
+///
+/// Topics (see cloud.h in the firmware):
+///   `tor/ID/req`     app -> controller, the same JSON commands as over Wi-Fi
+///   `tor/ID/res`     controller -> app, replies matched by "id"
+///   `tor/ID/status`  retained {"online": bool, "id", "name", ...}
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:mqtt_client/mqtt_client.dart';
+import 'package:mqtt_client/mqtt_server_client.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import 'link.dart';
+
+/// Broker address and login, typed in by the user (app bar cloud icon).
+/// Kept in the system keychain (macOS Keychain / Android Keystore), never in
+/// a file or in the app build.
+class CloudConfig {
+  const CloudConfig({
+    required this.host,
+    this.port = 8883,
+    required this.user,
+    required this.pass,
+  });
+
+  static const empty = CloudConfig(host: '', user: '', pass: '');
+
+  final String host;
+  final int port;
+  final String user;
+  final String pass;
+
+  bool get isSet => host.isNotEmpty;
+
+  static const _key = 'cloud_config';
+  static const _storage = FlutterSecureStorage(
+    // the login keychain: works for unsigned debug builds too
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
+
+  static Future<CloudConfig> load() async {
+    try {
+      final raw = await _storage.read(key: _key);
+      if (raw == null) return empty;
+      final j = jsonDecode(raw) as Map;
+      return CloudConfig(
+        host: '${j['host'] ?? ''}',
+        port: (j['port'] as num?)?.toInt() ?? 8883,
+        user: '${j['user'] ?? ''}',
+        pass: '${j['pass'] ?? ''}',
+      );
+    } catch (_) {
+      return empty;
+    }
+  }
+
+  /// null = forget (remote access off).
+  static Future<void> save(CloudConfig? c) async {
+    if (c == null || !c.isSet) {
+      await _storage.delete(key: _key);
+      return;
+    }
+    await _storage.write(
+      key: _key,
+      value: jsonEncode({
+        'host': c.host,
+        'port': c.port,
+        'user': c.user,
+        'pass': c.pass,
+      }),
+    );
+  }
+}
+
+/// What a controller announces on `tor/ID/status`.
+class CloudPresence {
+  CloudPresence(this.id, Map j)
+    : online = j['online'] == true,
+      name = '${j['name'] ?? ''}',
+      ip = '${j['ip'] ?? ''}',
+      fw = '${j['fw'] ?? ''}';
+  final String id;
+  final bool online;
+  final String name;
+  final String ip;
+  final String fw;
+}
+
+/// The app's single connection to the broker.
+class CloudHub extends ChangeNotifier {
+  CloudHub(this.config);
+
+  CloudConfig config;
+  MqttServerClient? _client;
+  bool connected = false;
+  bool _connecting = false;
+  bool _stopped = false;
+  String? error;
+  Timer? _retry;
+  int _backoffS = 2;
+
+  final _session = _randomTag();
+  int _nextId = 1;
+  final _pending = <String, Completer<dynamic>>{};
+
+  /// Last presence of every controller seen on the broker.
+  final presence = <String, CloudPresence>{};
+  final _presenceCtl = StreamController<CloudPresence>.broadcast();
+  Stream<CloudPresence> get presenceStream => _presenceCtl.stream;
+
+  static String _randomTag() {
+    final r = Random.secure();
+    return List.generate(6, (_) => r.nextInt(36).toRadixString(36)).join();
+  }
+
+  void start() {
+    _stopped = false;
+    if (config.isSet) _connect();
+  }
+
+  Future<void> reconfigure(CloudConfig c) async {
+    config = c;
+    await _drop();
+    _backoffS = 2;
+    start();
+  }
+
+  Future<void> stop() async {
+    _stopped = true;
+    await _drop();
+  }
+
+  Future<void> _drop() async {
+    _retry?.cancel();
+    final c = _client;
+    _client = null;
+    connected = false;
+    c?.disconnect();
+    _failPending('нет связи с облаком');
+    notifyListeners();
+  }
+
+  Future<void> _connect() async {
+    if (_connecting || _stopped || !config.isSet) return;
+    _connecting = true;
+    final c = MqttServerClient.withPort(
+      config.host,
+      'app-$_session',
+      config.port,
+    );
+    c.secure = true;
+    c.keepAlivePeriod = 30;
+    c.connectTimeoutPeriod = 10000;
+    c.logging(on: false);
+    c.setProtocolV311();
+    c.onDisconnected = () {
+      if (!identical(_client, c)) return;
+      connected = false;
+      _failPending('связь с облаком прервалась');
+      notifyListeners();
+      _scheduleRetry();
+    };
+    c.connectionMessage = MqttConnectMessage()
+        .withClientIdentifier('app-$_session')
+        .authenticateAs(config.user, config.pass)
+        .startClean();
+    _client = c;
+    try {
+      await c.connect();
+      if (c.connectionStatus?.state != MqttConnectionState.connected) {
+        throw Exception(c.connectionStatus?.returnCode?.name ?? 'отказ');
+      }
+      c.updates?.listen(_onMessages);
+      c.subscribe('tor/+/status', MqttQos.atMostOnce);
+      c.subscribe('tor/+/res', MqttQos.atMostOnce);
+      connected = true;
+      error = null;
+      _backoffS = 2;
+      notifyListeners();
+    } catch (e) {
+      final msg = '$e';
+      error = msg.contains('notAuthorized') || msg.contains('badUsername')
+          ? 'облако: неверный логин или пароль'
+          : e is SocketException
+          ? 'облако: нет интернета'
+          : 'облако: $msg';
+      connected = false;
+      if (identical(_client, c)) _client = null;
+      c.disconnect();
+      notifyListeners();
+      _scheduleRetry();
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  void _scheduleRetry() {
+    if (_stopped) return;
+    _retry?.cancel();
+    _retry = Timer(Duration(seconds: _backoffS), _connect);
+    _backoffS = min(_backoffS * 2, 60);
+  }
+
+  void _failPending(String why) {
+    for (final c in _pending.values) {
+      if (!c.isCompleted) c.completeError(LinkException(why));
+    }
+    _pending.clear();
+  }
+
+  void _onMessages(List<MqttReceivedMessage<MqttMessage>> msgs) {
+    for (final m in msgs) {
+      final parts = m.topic.split('/');
+      if (parts.length != 3 || parts[0] != 'tor') continue;
+      final pub = m.payload as MqttPublishMessage;
+      final String text;
+      try {
+        text = utf8.decode(pub.payload.message);
+      } catch (_) {
+        continue;
+      }
+      if (parts[2] == 'status') {
+        _onStatus(parts[1], text);
+      } else if (parts[2] == 'res') {
+        _onReply(text);
+      }
+    }
+  }
+
+  void _onStatus(String id, String text) {
+    if (text.isEmpty) {
+      presence.remove(id); // retained message cleared
+      return;
+    }
+    try {
+      final p = CloudPresence(id, jsonDecode(text) as Map);
+      presence[id] = p;
+      _presenceCtl.add(p);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  void _onReply(String text) {
+    final Map j;
+    try {
+      j = jsonDecode(text) as Map;
+    } catch (_) {
+      return;
+    }
+    final c = _pending.remove('${j['id']}');
+    if (c == null || c.isCompleted) return; // another app's request
+    if (j['ok'] == true) {
+      c.complete(j['data']);
+    } else {
+      c.completeError(ApiException('${j['error'] ?? 'error'}'));
+    }
+  }
+
+  bool isOnline(String id) => connected && presence[id]?.online == true;
+
+  Future<dynamic> request(
+    String deviceId,
+    String cmd,
+    Map<String, dynamic> args,
+    Duration timeout,
+  ) async {
+    final c = _client;
+    if (c == null || !connected) throw LinkException('нет связи с облаком');
+    final rid = '$_session-${_nextId++}';
+    final done = Completer<dynamic>();
+    _pending[rid] = done;
+    final b = MqttClientPayloadBuilder()
+      ..addUTF8String(jsonEncode({...args, 'id': rid, 'cmd': cmd}));
+    c.publishMessage('tor/$deviceId/req', MqttQos.atMostOnce, b.payload!);
+    try {
+      return await done.future.timeout(timeout);
+    } on TimeoutException {
+      throw LinkException('контроллер не ответил через облако');
+    } finally {
+      _pending.remove(rid);
+    }
+  }
+}
+
+/// One controller through the broker.
+class CloudLink implements ControllerLink {
+  CloudLink(this.hub, this.deviceId);
+
+  final CloudHub hub;
+  final String deviceId;
+  final _queue = SerialQueue();
+  bool _closed = false;
+
+  @override
+  LinkKind get kind => LinkKind.cloud;
+
+  @override
+  String get address => 'облако';
+
+  @override
+  bool get isOpen => !_closed && hub.isOnline(deviceId);
+
+  @override
+  Future<dynamic> request(
+    String cmd, {
+    Map<String, dynamic> args = const {},
+    Duration timeout = const Duration(seconds: 3),
+  }) {
+    if (!isOpen) throw LinkException('нет связи через облако');
+    // The internet adds latency: give every command a few extra seconds.
+    final t = timeout + const Duration(seconds: 5);
+    return _queue.run(() => hub.request(deviceId, cmd, args, t));
+  }
+
+  @override
+  Future<void> close() async {
+    _closed = true;
+  }
+}

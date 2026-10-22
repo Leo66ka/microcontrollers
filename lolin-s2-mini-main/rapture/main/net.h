@@ -26,6 +26,8 @@ void net_connect_to(const char *ssid);   /* switch to this saved network now */
 void net_update_name(void);
 void net_set_tgbot(const char *bot);   /* Telegram bot username in mDNS ("" = none) */     /* after set_name: refresh mDNS */
 void net_get_info(net_info_t *out);
+/* Runs fn(arg) in the HTTP server task (where API commands run); 0 = queued */
+int net_run_in_http_task(void (*fn)(void *), void *arg);
 cJSON *net_scan_json(void);
 cJSON *net_live_json(int samples);   /* signal + internet check; calling it speeds up sampling for 6 s */
 int net_quality(int rssi);           /* 0..100 % */
