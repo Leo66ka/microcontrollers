@@ -233,6 +233,9 @@ static void free_cfg(cfg_t *c)
     if (!c) return;
     for (int i = 0; i < c->nimages; i++) free(c->images[i].px);
     for (int i = 0; i < c->nmods; i++) cJSON_Delete(c->mods[i].p);
+    free(c->pins);
+    free(c->signals);
+    free(c->images);
     free(c);
 }
 
@@ -529,8 +532,20 @@ static const char *parse_signals(cJSON *arr, cfg_t *c)
     return NULL;
 }
 
+/* room for the preset's entries only (the parsers still stop at the limit) */
+static void *alloc_for(cJSON *arr, int max, size_t each)
+{
+    int n = cJSON_IsArray(arr) ? cJSON_GetArraySize(arr) : 0;
+    if (n > max) n = max;
+    return calloc(n ? n : 1, each);
+}
+
 static const char *parse(cJSON *j, cfg_t *c)
 {
+    c->images = alloc_for(cJSON_GetObjectItem(j, "images"), CFG_MAX_IMAGES, sizeof(img_t));
+    c->pins = alloc_for(cJSON_GetObjectItem(j, "pins"), CFG_MAX_PINS, sizeof(pin_cfg_t));
+    c->signals = alloc_for(cJSON_GetObjectItem(j, "signals"), CFG_MAX_SIGNALS, sizeof(sig_cfg_t));
+    if (!c->images || !c->pins || !c->signals) return "no memory";
     s_parsing = c;
     const char *e = parse_images(cJSON_GetObjectItem(j, "images"), c);
     if (!e) e = parse_pins(cJSON_GetObjectItem(j, "pins"), c);

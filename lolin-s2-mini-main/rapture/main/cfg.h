@@ -161,9 +161,10 @@ typedef struct {
 
 typedef struct cfg {
     uint8_t   npins, nsignals, nimages, nmods;
-    pin_cfg_t pins[CFG_MAX_PINS];
-    sig_cfg_t signals[CFG_MAX_SIGNALS];
-    img_t     images[CFG_MAX_IMAGES];
+    /* sized to the preset (up to CFG_MAX_*): no large block on boards without PSRAM */
+    pin_cfg_t *pins;
+    sig_cfg_t *signals;
+    img_t     *images;
     mod_cfg_t mods[MOD_MAX];
 } cfg_t;
 
