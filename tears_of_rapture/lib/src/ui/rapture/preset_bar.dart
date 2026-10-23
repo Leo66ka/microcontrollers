@@ -146,6 +146,51 @@ class _PresetBarState extends State<PresetBar> {
     }
   }
 
+  /// New name: the library copy and the board's preset both get it.
+  Future<void> _rename() async {
+    final p = d.preset;
+    if (p == null) return;
+    final n = await askPresetName(context, _name, title: 'Переименовать');
+    if (n == null || n.trim().isEmpty || n.trim() == _name) return;
+    final name = n.trim();
+    final cur = _current;
+    if (cur != null) await PresetStore.rename(cur, name);
+    await widget.run(
+      () => d.applyPresetChanges(p, {...p, 'name': name}).then((_) {}),
+      'Переименован: $name',
+    );
+    _reload();
+  }
+
+  /// Removes the library copy; the board keeps working with it.
+  Future<void> _delete() async {
+    final cur = _current;
+    if (cur == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Удалить «${cur.name}» из библиотеки?'),
+        content: Text(
+          '${d.name} продолжит работать с этой сборкой, удалится только сохранённый пресет.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await PresetStore.delete(cur);
+    await _reload();
+    if (mounted) showInfo(context, 'Удалён из библиотеки: ${cur.name}');
+  }
+
   Future<void> _revert() async {
     final prev = presetUndo[d.id];
     if (prev == null) return;
@@ -246,11 +291,23 @@ class _PresetBarState extends State<PresetBar> {
                 if (v == 'export') _export();
                 if (v == 'import') _import();
                 if (v == 'revert') _revert();
+                if (v == 'rename') _rename();
+                if (v == 'delete') _delete();
               },
               itemBuilder: (_) => [
                 const PopupMenuItem(
                   value: 'save_as',
                   child: Text('Сохранить как…'),
+                ),
+                PopupMenuItem(
+                  value: 'rename',
+                  enabled: d.online,
+                  child: const Text('Переименовать…'),
+                ),
+                PopupMenuItem(
+                  value: 'delete',
+                  enabled: _current != null,
+                  child: const Text('Удалить из библиотеки…'),
                 ),
                 const PopupMenuItem(
                   value: 'export',

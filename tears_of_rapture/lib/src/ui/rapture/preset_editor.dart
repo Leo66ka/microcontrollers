@@ -1,9 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../device.dart';
 import '../../rapture_models.dart';
@@ -13,7 +11,6 @@ import 'color_picker.dart';
 import 'fx_editor.dart';
 import 'icons.dart';
 import '../../app_services.dart';
-import '../../preset_store.dart';
 import 'modules_editor.dart';
 import 'quick_attach.dart';
 
@@ -43,11 +40,19 @@ class PresetEditorCard extends StatefulWidget {
   State<PresetEditorCard> createState() => _PresetEditorCardState();
 }
 
+enum _Sync { onBoard, waiting, sending, offline, failed }
+
+/// The app leads: every edit shows at once and goes to the board by itself
+/// (only what changed, ~0.8 s after the last edit); the board catches up and
+/// says whether it took it.
 class _PresetEditorCardState extends State<PresetEditorCard> {
   PumpDevice get d => widget.device;
-  Map<String, dynamic>? _p; // draft
-  Map<String, dynamic>? _base; // what the draft was made from
-  bool _dirty = false;
+  Map<String, dynamic>? _p; // what the app shows (leads)
+  Map<String, dynamic>? _base; // what the board has, as far as we know
+  bool _dirty = false; // _p differs from the board
+  _Sync _sync = _Sync.onBoard;
+  String _syncMsg = '';
+  Timer? _debounce;
 
   void _load() {
     final src = d.preset;
@@ -57,10 +62,55 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
     _dirty = false;
   }
 
-  void _touch(VoidCallback f) => setState(() {
-    f();
-    _dirty = true;
-  });
+  void _touch(VoidCallback f) {
+    setState(() {
+      f();
+      _dirty = true;
+      _sync = _Sync.waiting;
+    });
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 800), _push);
+  }
+
+  /// Sends the difference; edits made meanwhile go right after.
+  Future<void> _push() async {
+    if (!mounted ||
+        !_dirty ||
+        _sync == _Sync.sending ||
+        _p == null ||
+        _base == null) {
+      return;
+    }
+    if (!d.online) {
+      setState(() => _sync = _Sync.offline);
+      return;
+    }
+    final sent = _deep(_p!);
+    setState(() => _sync = _Sync.sending);
+    try {
+      final what = await d.applyPresetChanges(_base!, sent);
+      if (!mounted) return;
+      setState(() {
+        _base = d.preset ?? sent;
+        _dirty = jsonEncode(_p) != jsonEncode(sent); // edited while sending?
+        _sync = _dirty ? _Sync.waiting : _Sync.onBoard;
+        _syncMsg = what;
+      });
+      if (_dirty) _push();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _sync = d.online ? _Sync.failed : _Sync.offline;
+        _syncMsg = '$e';
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
 
   List<Map<String, dynamic>> get _pins => [
     for (final e in (_p!['pins'] as List? ?? const []))
@@ -79,94 +129,6 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
       if (e is Map) e.cast<String, dynamic>(),
   ];
 
-  Future<void> _apply() async {
-    String? what;
-    await widget.run(() async {
-      what = await d.applyPresetChanges(_base!, _p!);
-      if (mounted) setState(_load);
-    });
-    if (what != null && mounted) showInfo(context, what!);
-  }
-
-  // ---------------------------------------------------------------- my presets (app data)
-
-  Future<void> _saveMine() async {
-    final ctl = TextEditingController(text: '${_p!['name'] ?? 'Пресет'}');
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Сохранить в мои пресеты'),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Название'),
-          onSubmitted: (v) => Navigator.pop(ctx, v),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctl.text),
-            child: const Text('Сохранить'),
-          ),
-        ],
-      ),
-    );
-    if (name == null || name.trim().isEmpty) return;
-    try {
-      await PresetStore.save(name.trim(), _p!);
-      if (mounted) showInfo(context, 'Сохранено в мои пресеты: ${name.trim()}');
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-  }
-
-  Future<void> _openMine() async {
-    final picked = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (_) => const _MyPresetsDialog(),
-    );
-    if (picked != null) _touch(() => _p = _deep(picked));
-  }
-
-  // ---------------------------------------------------------------- import / export
-
-  Future<void> _export() async {
-    final txt = const JsonEncoder.withIndent('  ').convert(_p);
-    final loc = await getSaveLocation(
-      suggestedName:
-          '${(_p!['name'] ?? 'preset').toString().replaceAll(' ', '_')}.json',
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Пресет', extensions: ['json']),
-      ],
-    );
-    if (loc == null) {
-      await Clipboard.setData(ClipboardData(text: txt));
-      if (mounted) showInfo(context, 'Пресет скопирован в буфер обмена');
-      return;
-    }
-    await File(loc.path).writeAsString(txt);
-    if (mounted) showInfo(context, 'Сохранено: ${loc.path}');
-  }
-
-  Future<void> _import() async {
-    final f = await openFile(
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Пресет', extensions: ['json']),
-      ],
-    );
-    if (f == null) return;
-    try {
-      final j = jsonDecode(await f.readAsString());
-      if (j is! Map) throw const FormatException('это не пресет');
-      _touch(() => _p = _deep(j));
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-  }
-
   // ---------------------------------------------------------------- UI
 
   @override
@@ -179,49 +141,21 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
         child: LinearProgressIndicator(),
       );
     }
-    if (_p == null || (!_dirty && !identical(_base, d.preset))) _load();
+    if (_p == null ||
+        (!_dirty && _sync != _Sync.sending && !identical(_base, d.preset))) {
+      _load();
+    }
+    // the board came back: send what is waiting
+    if (_dirty && _sync == _Sync.offline && d.online) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _push());
+    }
     final pins = _pins, signals = _signals, images = _images, mods = _modules;
     return SectionCard(
       title: 'Конструктор',
       icon: Icons.construction,
-      trailing: PopupMenuButton<String>(
-        tooltip: 'Мои пресеты, импорт, экспорт',
-        onSelected: (v) async {
-          if (v == 'export') return _export();
-          if (v == 'import') return _import();
-          if (v == 'save_mine') return _saveMine();
-          if (v == 'open_mine') return _openMine();
-        },
-        itemBuilder: (_) => [
-          const PopupMenuItem(
-            value: 'save_mine',
-            child: Text('Сохранить в мои пресеты…'),
-          ),
-          const PopupMenuItem(value: 'open_mine', child: Text('Мои пресеты…')),
-          const PopupMenuDivider(),
-          const PopupMenuItem(
-            value: 'import',
-            child: Text('Открыть пресет из файла…'),
-          ),
-          const PopupMenuItem(
-            value: 'export',
-            child: Text('Сохранить пресет в файл…'),
-          ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextFormField(
-            key: ValueKey('pname-${_p!['name']}-${identical(_base, d.preset)}'),
-            initialValue: '${_p!['name'] ?? ''}',
-            decoration: const InputDecoration(
-              labelText: 'Название пресета',
-              isDense: true,
-            ),
-            onChanged: (v) => _touch(() => _p!['name'] = v),
-          ),
-          const SizedBox(height: 12),
           _section(
             'Пины',
             Icons.memory,
@@ -328,27 +262,81 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
               style: t.textTheme.bodySmall,
             ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              FilledButton.icon(
-                onPressed: _dirty && d.online ? _apply : null,
-                icon: const Icon(Icons.upload),
-                label: const Text('Применить на плате'),
-              ),
-              const SizedBox(width: 8),
-              if (_dirty)
-                TextButton(
-                  onPressed: () => setState(_load),
-                  child: const Text('Отменить'),
-                ),
-            ],
-          ),
+          _syncLine(t),
           Text(
-            'Плата проверяет всю схему перед применением: занятые пины, возможности пина, лимиты.',
+            'Правки уходят на плату сами. Плата проверяет всю схему: занятые пины, возможности пина, лимиты.',
             style: t.textTheme.bodySmall,
           ),
         ],
       ),
+    );
+  }
+
+  Widget _syncLine(ThemeData t) {
+    final (icon, color, text) = switch (_sync) {
+      _Sync.onBoard => (
+        Icons.check_circle,
+        const Color(0xFF2ECC71),
+        _syncMsg.isEmpty ? 'На плате' : 'На плате · $_syncMsg',
+      ),
+      _Sync.waiting => (
+        Icons.edit,
+        t.colorScheme.outline,
+        'Изменено, сейчас отправлю…',
+      ),
+      _Sync.sending => (
+        Icons.sync,
+        t.colorScheme.primary,
+        'Отправляю на плату…',
+      ),
+      _Sync.offline => (
+        Icons.cloud_off,
+        t.colorScheme.tertiary,
+        'Ждёт связи: отправлю, когда плата появится',
+      ),
+      _Sync.failed => (
+        Icons.error_outline,
+        t.colorScheme.error,
+        'Плата не приняла: $_syncMsg',
+      ),
+    };
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sync == _Sync.sending
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(icon, size: 18, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: t.textTheme.bodyMedium?.copyWith(
+              color: _sync == _Sync.failed ? color : null,
+            ),
+          ),
+        ),
+        if (_sync == _Sync.failed)
+          TextButton(
+            onPressed: () => setState(() {
+              _sync = _Sync.waiting;
+              _push();
+            }),
+            child: const Text('Ещё раз'),
+          ),
+        if (_sync == _Sync.failed || _sync == _Sync.offline)
+          TextButton(
+            onPressed: () => setState(() {
+              _load();
+              _sync = _Sync.onBoard;
+              _syncMsg = '';
+            }),
+            child: const Text('Как на плате'),
+          ),
+      ],
     );
   }
 
@@ -1680,90 +1668,6 @@ class _SignalDialogState extends State<_SignalDialog> {
           ],
         ),
       ),
-    );
-  }
-}
-
-// ==================================================================== my presets
-
-class _MyPresetsDialog extends StatefulWidget {
-  const _MyPresetsDialog();
-
-  @override
-  State<_MyPresetsDialog> createState() => _MyPresetsDialogState();
-}
-
-class _MyPresetsDialogState extends State<_MyPresetsDialog> {
-  List<SavedPreset>? _list;
-
-  @override
-  void initState() {
-    super.initState();
-    _reload();
-  }
-
-  Future<void> _reload() async {
-    final l = await PresetStore.list();
-    if (mounted) setState(() => _list = l);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context);
-    final l = _list;
-    return AlertDialog(
-      title: const Text('Мои пресеты'),
-      content: SizedBox(
-        width: 460,
-        child: l == null
-            ? const LinearProgressIndicator()
-            : l.isEmpty
-            ? Text(
-                'Пока пусто. Соберите схему и выберите «Сохранить в мои пресеты».',
-                style: t.textTheme.bodySmall,
-              )
-            : ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final p in l)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.bookmark),
-                      title: Text(p.name),
-                      subtitle: Text(
-                        '${p.modified.day.toString().padLeft(2, '0')}.'
-                        '${p.modified.month.toString().padLeft(2, '0')}.'
-                        '${p.modified.year} '
-                        '${p.modified.hour.toString().padLeft(2, '0')}:'
-                        '${p.modified.minute.toString().padLeft(2, '0')}',
-                      ),
-                      onTap: () async {
-                        try {
-                          final j = await PresetStore.load(p);
-                          if (context.mounted) Navigator.pop(context, j);
-                        } catch (e) {
-                          if (context.mounted) showError(context, e);
-                        }
-                      },
-                      trailing: IconButton(
-                        tooltip: 'Удалить',
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () async {
-                          await PresetStore.delete(p);
-                          _reload();
-                        },
-                      ),
-                    ),
-                ],
-              ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Закрыть'),
-        ),
-      ],
     );
   }
 }
