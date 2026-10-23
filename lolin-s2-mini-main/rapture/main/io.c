@@ -2,7 +2,10 @@
 #include <string.h>
 #include "driver/gpio.h"
 #include "driver/ledc.h"
+#include "soc/soc_caps.h"
+#if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
 #include "driver/rtc_io.h"
+#endif
 #include "esp_adc/adc_cali.h"
 #include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
@@ -194,7 +197,9 @@ static void ledc_duty(int ch, float d)
 static void setup(const pin_cfg_t *p, pin_rt_t *rt)
 {
     for (int k = 0; k < p->ngpio; k++) {
+#if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
         if (rtc_gpio_is_valid_gpio(p->gpio[k])) rtc_gpio_deinit(p->gpio[k]);   /* e.g. left by a ULP program */
+#endif
         gpio_hold_dis(p->gpio[k]);
     }
     rt->mv = -1;

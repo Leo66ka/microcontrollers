@@ -101,7 +101,7 @@ int hw_uart_port(const cfg_t *c, int pin)
     if (!c || pin < 0 || pin >= c->npins || c->pins[pin].type != PIN_UART) return -1;
     int nth = 0;
     for (int i = 0; i < pin; i++) nth += c->pins[i].type == PIN_UART;
-#if SOC_UART_NUM > 2
+#if SOC_UART_HP_NUM > 2
     static const int ports[] = {UART_NUM_1, UART_NUM_2};
 #else
     static const int ports[] = {UART_NUM_1, UART_NUM_0};

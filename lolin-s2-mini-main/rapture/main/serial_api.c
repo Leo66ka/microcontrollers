@@ -21,16 +21,33 @@
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "freertos/queue.h"
+#include "sdkconfig.h"
+#include "soc/soc_caps.h"
+#if CONFIG_TINYUSB_CDC_ENABLED
+/* S2 / S3: our own USB device (TinyUSB CDC) */
+#define USE_TINYUSB 1
 #include "soc/rtc_cntl_reg.h"
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "tinyusb_cdc_acm.h"
+#else
+/* C3 / C6: the chip's built-in USB-Serial-JTAG (also used by the ROM for flashing) */
+#define USE_TINYUSB 0
+#include "driver/usb_serial_jtag.h"
+#if CONFIG_IDF_TARGET_ESP32C6
+#include "soc/lp_aon_reg.h"
+#else
+#include "soc/rtc_cntl_reg.h"
+#endif
+#endif
 #include "esp_attr.h"
 #include "api.h"
 #include "serial_api.h"
 
 #define LINE_MAX_LEN (64 * 1024)   /* a whole preset with images fits; grown on demand */
+#if USE_TINYUSB
 #define CDC          TINYUSB_CDC_ACM_0
+#endif
 
 static SemaphoreHandle_t s_tx_lock;
 static QueueHandle_t s_lines;          /* char* lines (malloc'd) from the host */
@@ -41,6 +58,7 @@ static bool s_rx_overflow;
 
 /* ------------------------------------------------------------------ TX */
 
+#if USE_TINYUSB
 static void usb_write(const char *data, size_t len)
 {
     if (!tud_mounted()) return;
@@ -59,6 +77,15 @@ static void usb_write(const char *data, size_t len)
     tinyusb_cdcacm_write_flush(CDC, 0);
     xSemaphoreGive(s_tx_lock);
 }
+#else
+static void usb_write(const char *data, size_t len)
+{
+    if (!usb_serial_jtag_is_connected()) return;   /* nobody listens: drop, never block */
+    xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+    usb_serial_jtag_write_bytes(data, len, pdMS_TO_TICKS(20));
+    xSemaphoreGive(s_tx_lock);
+}
+#endif
 
 /* Last log lines for the OLED ("I tag: message", without timestamp) */
 #define LOG_RING 24
@@ -114,8 +141,12 @@ int serial_api_last_logs(char out[][100], int max)
 
 int serial_api_usb_state(void)
 {
+#if USE_TINYUSB
     if (!tud_mounted()) return 0;
     return tud_cdc_n_connected(0) ? 2 : 1;
+#else
+    return usb_serial_jtag_is_connected() ? 2 : 0;
+#endif
 }
 
 static int log_vprintf(const char *fmt, va_list args)
@@ -131,38 +162,54 @@ static int log_vprintf(const char *fmt, va_list args)
 
 /* ------------------------------------------------------------------ RX */
 
-static void on_rx(int itf, cdcacm_event_t *event)
+/* bytes from the host -> lines -> the serial task */
+static void rx_feed(const uint8_t *buf, size_t n)
 {
-    uint8_t buf[64];
-    size_t n = 0;
-    while (tinyusb_cdcacm_read(itf, buf, sizeof(buf), &n) == ESP_OK && n > 0) {
-        for (size_t i = 0; i < n; i++) {
-            char c = (char)buf[i];
-            if (c == '\r' || c == '\n') {
-                if (s_rx_len > 0 && !s_rx_overflow && s_rx_line) {
-                    s_rx_line[s_rx_len] = 0;
-                    char *line = strdup(s_rx_line);
-                    if (line && xQueueSend(s_lines, &line, 0) != pdTRUE) free(line);
-                }
-                s_rx_len = 0;
-                s_rx_overflow = false;
-            } else if (s_rx_len < LINE_MAX_LEN - 1) {
-                if (s_rx_len + 1 >= s_rx_cap) {
-                    size_t cap = s_rx_cap ? s_rx_cap * 2 : 1024;
-                    if (cap > LINE_MAX_LEN) cap = LINE_MAX_LEN;
-                    char *nb = realloc(s_rx_line, cap);
-                    if (!nb) { s_rx_overflow = true; continue; }
-                    s_rx_line = nb;
-                    s_rx_cap = cap;
-                }
-                s_rx_line[s_rx_len++] = c;
-            } else {
-                s_rx_overflow = true;
+    for (size_t i = 0; i < n; i++) {
+        char c = (char)buf[i];
+        if (c == '\r' || c == '\n') {
+            if (s_rx_len > 0 && !s_rx_overflow && s_rx_line) {
+                s_rx_line[s_rx_len] = 0;
+                char *line = strdup(s_rx_line);
+                if (line && xQueueSend(s_lines, &line, 0) != pdTRUE) free(line);
             }
+            s_rx_len = 0;
+            s_rx_overflow = false;
+        } else if (s_rx_len < LINE_MAX_LEN - 1) {
+            if (s_rx_len + 1 >= s_rx_cap) {
+                size_t cap = s_rx_cap ? s_rx_cap * 2 : 1024;
+                if (cap > LINE_MAX_LEN) cap = LINE_MAX_LEN;
+                char *nb = realloc(s_rx_line, cap);
+                if (!nb) { s_rx_overflow = true; continue; }
+                s_rx_line = nb;
+                s_rx_cap = cap;
+            }
+            s_rx_line[s_rx_len++] = c;
+        } else {
+            s_rx_overflow = true;
         }
     }
 }
 
+#if USE_TINYUSB
+static void on_rx(int itf, cdcacm_event_t *event)
+{
+    uint8_t buf[64];
+    size_t n = 0;
+    while (tinyusb_cdcacm_read(itf, buf, sizeof(buf), &n) == ESP_OK && n > 0) rx_feed(buf, n);
+}
+#else
+static void jtag_rx_task(void *arg)
+{
+    uint8_t buf[128];
+    while (1) {
+        int n = usb_serial_jtag_read_bytes(buf, sizeof(buf), pdMS_TO_TICKS(50));
+        if (n > 0) rx_feed(buf, (size_t)n);
+    }
+}
+#endif
+
+#if USE_TINYUSB
 static void reboot_to_download_task(void *arg)
 {
     vTaskDelay(pdMS_TO_TICKS(100));
@@ -176,17 +223,24 @@ static void on_line_coding(int itf, cdcacm_event_t *event)
         xTaskCreate(reboot_to_download_task, "to_dl", 2048, NULL, 10, NULL);
     }
 }
+#endif
 
 void serial_api_reboot_to_bootloader(void)
 {
     ESP_LOGW("usb", "rebooting into ROM download mode for flashing (outputs are held)");
     vTaskDelay(pdMS_TO_TICKS(50));
+#if USE_TINYUSB
     tinyusb_driver_uninstall();   /* host sees a clean disconnect */
 #if CONFIG_IDF_TARGET_ESP32S3
     /* the S3 ROM download mode talks over the USB-Serial-JTAG: switch the USB PHY back to it */
     CLEAR_PERI_REG_MASK(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_HW_USB_PHY_SEL);
 #endif
     REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
+#elif CONFIG_IDF_TARGET_ESP32C6
+    REG_WRITE(LP_AON_SYS_CFG_REG, LP_AON_FORCE_DOWNLOAD_BOOT);
+#else
+    REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
+#endif
     esp_restart();
 }
 
@@ -219,6 +273,7 @@ void serial_api_start(void)
     s_tx_lock = xSemaphoreCreateMutex();
     s_lines = xQueueCreate(8, sizeof(char *));
 
+#if USE_TINYUSB
     const tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG();
     ESP_ERROR_CHECK(tinyusb_driver_install(&tusb_cfg));
 
@@ -228,6 +283,11 @@ void serial_api_start(void)
         .callback_line_coding_changed = on_line_coding,
     };
     ESP_ERROR_CHECK(tinyusb_cdcacm_init(&acm));
+#else
+    usb_serial_jtag_driver_config_t jc = {.tx_buffer_size = 4096, .rx_buffer_size = 2048};
+    ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&jc));
+    xTaskCreate(jtag_rx_task, "usb_rx", 3072, NULL, 5, NULL);
+#endif
 
     esp_log_set_vprintf(log_vprintf);   /* all ESP_LOG output goes to USB from now on */
     xTaskCreate(serial_task, "serial_api", 6144, NULL, 5, NULL);

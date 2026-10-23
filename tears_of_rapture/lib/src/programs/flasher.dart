@@ -275,8 +275,8 @@ class UsbFlasher {
           _before(romPort),
           '--after',
           // a USB-Serial-JTAG chip reset keeps the S3 in download mode: the
-          // watchdog reset starts the new program
-          romPort.isUsbJtag ? 'watchdog_reset' : 'hard_reset',
+          // watchdog reset starts the new program (C3 / C6 restart normally)
+          target == 'esp32s3' ? 'watchdog_reset' : 'hard_reset',
           'write_flash',
           if (erase) '--erase-all',
           '@flash_args',
@@ -315,8 +315,11 @@ class UsbFlasher {
 
       // 4. the new program starts
       stage('Запуск программы');
+      // C3 / C6: the program keeps the same USB port (USB-Serial-JTAG)
+      final samePort = romPort.isUsbJtag && target != 'esp32s3';
+      if (samePort) await Future.delayed(const Duration(milliseconds: 1500));
       final app = await _waitFor(
-        (p) => !p.isBootloader,
+        (p) => samePort ? p.path == romPort.path : !p.isBootloader,
         const Duration(seconds: 25),
       );
       onLine(

@@ -556,7 +556,23 @@ static const char *parse(cJSON *j, cfg_t *c)
 
 static cJSON *default_preset(void)
 {
-#if CONFIG_IDF_TARGET_ESP32S3
+#if CONFIG_IDF_TARGET_ESP32C3
+    /* C3 Super Mini: blue LED on GPIO8, lit at low; screen SDA 6 / SCL 7 */
+    const char *js =
+        "{\"name\":\"Пусто\",\"pins\":["
+        "{\"type\":\"i2c\",\"gpio\":[6,7],\"label\":\"Экран\",\"device\":\"ssd1306\",\"addr\":60},"
+        "{\"type\":\"out\",\"gpio\":8,\"label\":\"Светодиод на плате\",\"active_low\":true}],"
+        "\"signals\":[{\"id\":\"led\",\"name\":\"Светодиод\",\"icon\":\"lightbulb\",\"kind\":\"bool\","
+        "\"src\":{\"type\":\"manual\"},\"bind\":[{\"pin\":8}]}]}";
+#elif CONFIG_IDF_TARGET_ESP32C6
+    /* C6 Super Mini: WS2812 on GPIO8; screen SDA 6 / SCL 7 */
+    const char *js =
+        "{\"name\":\"Пусто\",\"pins\":["
+        "{\"type\":\"i2c\",\"gpio\":[6,7],\"label\":\"Экран\",\"device\":\"ssd1306\",\"addr\":60},"
+        "{\"type\":\"ws2812\",\"gpio\":8,\"label\":\"RGB на плате\",\"count\":1,\"brightness\":30}],"
+        "\"signals\":[{\"id\":\"led\",\"name\":\"Светодиод\",\"icon\":\"lightbulb\",\"kind\":\"bool\","
+        "\"src\":{\"type\":\"manual\"},\"bind\":[{\"pin\":8,\"fx\":{\"fx\":\"solid\",\"color\":\"#00a0ff\"}}]}]}";
+#elif CONFIG_IDF_TARGET_ESP32S3
     const char *js =
         "{\"name\":\"Пусто\",\"pins\":["
         "{\"type\":\"i2c\",\"gpio\":[11,12],\"label\":\"Экран\",\"device\":\"ssd1306\",\"addr\":60},"

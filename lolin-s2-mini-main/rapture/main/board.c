@@ -8,6 +8,14 @@
 static const uint8_t PINS[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21,
                                33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 47, 48, 0, 45, 46};
 #define BOARD_NAME "Lolin S3 Mini (ESP32-S3)"
+#elif CONFIG_IDF_TARGET_ESP32C3
+/* ESP32-C3 boards (SuperMini, DevKitM...): every GPIO that is not the flash */
+static const uint8_t PINS[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21};
+#define BOARD_NAME "ESP32-C3"
+#elif CONFIG_IDF_TARGET_ESP32C6
+/* ESP32-C6 boards (SuperMini, DevKitC-1...): every GPIO that is not the flash / USB */
+static const uint8_t PINS[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23};
+#define BOARD_NAME "ESP32-C6"
 #else
 /* Header pins of the Lolin S2 Mini (ESP32-S2FN4R2) */
 static const uint8_t PINS[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 21,
@@ -17,6 +25,23 @@ static const uint8_t PINS[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
 
 const char *board_reserved_reason(int pin)
 {
+#if CONFIG_IDF_TARGET_ESP32C3
+    switch (pin) {
+    case 9:  return "кнопка BOOT (загрузка)";
+    case 2: case 8: return "загрузочный (strapping): только с внешней подтяжкой, осторожно";
+    case 18: case 19: return "USB";
+    case 11: case 12: case 13: case 14: case 15: case 16: case 17: return "флеш";
+    default: return NULL;
+    }
+#elif CONFIG_IDF_TARGET_ESP32C6
+    switch (pin) {
+    case 9:  return "кнопка BOOT (загрузка)";
+    case 8: case 15: return "загрузочный (strapping)";
+    case 12: case 13: return "USB";
+    case 24: case 25: case 26: case 27: case 28: case 29: case 30: return "флеш";
+    default: return NULL;
+    }
+#else
     switch (pin) {
     case 0:  return "кнопка BOOT (загрузка)";
     case 19: case 20: return "USB";
@@ -24,6 +49,7 @@ const char *board_reserved_reason(int pin)
     case 26: case 27: case 28: case 29: case 30: case 31: case 32: return "флеш / PSRAM";
     default: return NULL;
     }
+#endif
 }
 
 bool board_pin_exists(int pin)
@@ -34,16 +60,31 @@ bool board_pin_exists(int pin)
     return false;
 }
 
+/* S2 / S3: RTC GPIOs (ULP, hold, deep sleep wake-up); C3: wake-up GPIOs; C6: LP GPIOs */
 bool board_pin_is_rtc(int pin)
 {
+#if CONFIG_IDF_TARGET_ESP32C3
+    return pin >= 0 && pin <= 5;
+#elif CONFIG_IDF_TARGET_ESP32C6
+    return pin >= 0 && pin <= 7;
+#else
     return pin >= 1 && pin <= 21 && pin != 19 && pin != 20;
+#endif
 }
 
 int board_pin_adc(int pin)
 {
+#if CONFIG_IDF_TARGET_ESP32C3
+    if (pin >= 0 && pin <= 4) return 1;
+    if (pin == 5) return 2;
+    return 0;
+#elif CONFIG_IDF_TARGET_ESP32C6
+    return pin >= 0 && pin <= 6 ? 1 : 0;
+#else
     if (pin >= 1 && pin <= 10) return 1;
     if (pin >= 11 && pin <= 20 && pin != 19 && pin != 20) return 2;
     return 0;
+#endif
 }
 
 void board_add_use(cJSON *arr, int pin, const char *fn, const char *label)

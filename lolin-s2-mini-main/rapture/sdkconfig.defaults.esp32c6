@@ -1,0 +1,9 @@
+# ESP32-C6 boards (Super Mini and similar: 4 MB flash, no PSRAM; the LP core is not used)
+# Build: idf.py -B build_esp32c6 -DIDF_TARGET=esp32c6 -DSDKCONFIG=sdkconfig.esp32c6 build
+# USB is the chip's own USB-Serial-JTAG port: the JSON API owns it (main/serial_api.c),
+# so the console stays on UART0 only.
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+CONFIG_ULP_COPROC_ENABLED=n
+# No PSRAM: keep code small and RAM free for Wi-Fi + TLS
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y

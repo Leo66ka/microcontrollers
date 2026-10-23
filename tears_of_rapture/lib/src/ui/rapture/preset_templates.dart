@@ -1,7 +1,42 @@
 /// Starting points for a board's preset (the editor's "Шаблон" menu).
-/// The onboard LED differs: S2 Mini has a blue LED on GPIO15, S3 Mini a WS2812 on GPIO47.
+/// The onboard LED differs: S2 Mini has a blue LED on GPIO15, S3 Mini a WS2812
+/// on GPIO47, C3 Super Mini a blue LED on GPIO8 (lit at low), C6 Super Mini a
+/// WS2812 on GPIO8.
 Map<String, Map<String, dynamic>> presetTemplates(String chip) {
-  final s3 = chip == 'esp32s3';
+  final t = _templates(chip);
+  final map = _pinMap[chip];
+  if (map == null) return t;
+  // C3 / C6: other free pins (11-17 are flash / USB / console there)
+  Object? remap(Object? v, [String? key]) {
+    if (v is Map) {
+      return {
+        for (final e in v.entries) e.key: remap(e.value, e.key as String),
+      };
+    }
+    if (v is List) return [for (final x in v) remap(x, key)];
+    if (v is int && (key == 'gpio' || key == 'pin')) return map[v] ?? v;
+    return v;
+  }
+
+  return {
+    for (final e in t.entries) e.key: remap(e.value) as Map<String, dynamic>,
+  };
+}
+
+/// S2 / S3 template pin -> C3 / C6 pin: screen SDA/SCL 6/7, strip 10 / 18,
+/// button = the BOOT button (GPIO9), outputs 3/4 or 2/3.
+const _pinMap = {
+  'esp32c3': {11: 6, 12: 7, 18: 10, 0: 9, 16: 3, 17: 4},
+  'esp32c6': {11: 6, 12: 7, 0: 9, 16: 2, 17: 3},
+};
+
+Map<String, Map<String, dynamic>> _templates(String chip) {
+  final s3 = chip == 'esp32s3' || chip == 'esp32c6'; // onboard WS2812
+  final ledG = switch (chip) {
+    'esp32s3' => 47,
+    'esp32c3' || 'esp32c6' => 8,
+    _ => 15,
+  };
   final screen = {
     'type': 'i2c',
     'gpio': [11, 12],
@@ -12,18 +47,23 @@ Map<String, Map<String, dynamic>> presetTemplates(String chip) {
   final boardLed = s3
       ? {
           'type': 'ws2812',
-          'gpio': 47,
+          'gpio': ledG,
           'label': 'RGB на плате',
           'count': 1,
           'brightness': 30,
         }
-      : {'type': 'out', 'gpio': 15, 'label': 'Светодиод на плате'};
+      : {
+          'type': 'out',
+          'gpio': ledG,
+          'label': 'Светодиод на плате',
+          if (chip == 'esp32c3') 'active_low': true,
+        };
   final ledBind = s3
       ? {
-          'pin': 47,
+          'pin': ledG,
           'fx': {'fx': 'solid', 'color': '#00a0ff'},
         }
-      : {'pin': 15};
+      : {'pin': ledG};
   return {
     'Пусто': {
       'name': 'Пусто',
@@ -195,10 +235,10 @@ Map<String, Map<String, dynamic>> presetTemplates(String chip) {
             {'pin': 17},
             s3
                 ? {
-                    'pin': 47,
+                    'pin': ledG,
                     'fx': {'fx': 'solid', 'color': '#00ff40'},
                   }
-                : {'pin': 15},
+                : {'pin': ledG},
           ],
         },
         {

@@ -47,8 +47,10 @@
 #define CFG_MAX_SIGNALS 32
 #define CFG_MAX_BINDS   10      /* per signal */
 #define CFG_MAX_IMAGES  48
-#define CFG_MAX_STRIPS  3       /* WS2812 outputs (RMT channels) */
-#define CFG_MAX_LEDC    8       /* PWM channels: pwm = 1, rgb = 3 */
+#include "soc/soc_caps.h"
+/* WS2812 outputs (RMT TX channels: S2/S3 4, C3/C6 2; one stays for IR) */
+#define CFG_MAX_STRIPS  (SOC_RMT_TX_CANDIDATES_PER_GROUP > 3 ? 3 : SOC_RMT_TX_CANDIDATES_PER_GROUP)
+#define CFG_MAX_LEDC    SOC_LEDC_CHANNEL_NUM   /* PWM channels: pwm = 1, rgb = 3 (S2/S3 8, C3/C6 6) */
 #define CFG_MAX_LEDS    1024    /* per strip */
 
 typedef enum {

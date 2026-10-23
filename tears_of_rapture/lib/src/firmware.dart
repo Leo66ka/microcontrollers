@@ -48,10 +48,21 @@ class FirmwareImage {
     }
     final bd = ByteData.sublistView(b);
     // chip id in the image header (esptool numbering)
-    const chips = {0: 'esp32', 2: 'esp32s2', 5: 'esp32c3', 9: 'esp32s3', 12: 'esp32c2', 13: 'esp32c6', 16: 'esp32h2'};
+    const chips = {
+      0: 'esp32',
+      2: 'esp32s2',
+      5: 'esp32c3',
+      9: 'esp32s3',
+      12: 'esp32c2',
+      13: 'esp32c6',
+      16: 'esp32h2',
+    };
     final chip = chips[bd.getUint16(12, Endian.little)];
-    if (chip != 'esp32s2' && chip != 'esp32s3') {
-      throw FormatException('прошивка для ${chip ?? 'неизвестного чипа'}: нужны ESP32-S2 или ESP32-S3');
+    const supported = {'esp32s2', 'esp32s3', 'esp32c3', 'esp32c6'};
+    if (!supported.contains(chip)) {
+      throw FormatException(
+        'прошивка для ${chip ?? 'неизвестного чипа'}: нужны ESP32-S2, S3, C3 или C6',
+      );
     }
     if (bd.getUint32(descOff, Endian.little) != 0xABCD5432) {
       throw const FormatException(

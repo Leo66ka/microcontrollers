@@ -502,7 +502,7 @@ class _PickBoardsState extends State<_PickBoards> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Каждая плата получит сборку под свой чип (S2 / S3) по Wi-Fi, по очереди. '
+                'Каждая плата получит сборку под свой чип (S2 / S3 / C3 / C6) по Wi-Fi, по очереди. '
                 'Настройки, Wi-Fi, облако и пресет остаются.',
                 style: t.textTheme.bodySmall,
               ),
@@ -673,7 +673,7 @@ class _FlashDialogState extends State<_FlashDialog> {
         builder: (_) => RunDialog(
           title: 'Прошивка «${widget.program.name}» по Wi-Fi на «${d.name}»',
           job: (log, progress) async {
-            // the image must be for the controller's chip (S2 / S3)
+            // the image must be for the controller's chip (S2 / S3 / C3 / C6)
             final chip = d.info?.chipTarget ?? widget.program.target;
             if (!widget.program.isBuiltFor(chip)) {
               progress(

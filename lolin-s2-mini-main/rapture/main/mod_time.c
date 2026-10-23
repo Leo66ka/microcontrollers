@@ -8,7 +8,10 @@
 #include <stdlib.h>
 #include <time.h>
 #include "driver/gpio.h"
+#include "soc/soc_caps.h"
+#if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
 #include "driver/rtc_io.h"
+#endif
 #include "esp_log.h"
 #include "esp_sleep.h"
 #include "esp_timer.h"
@@ -321,11 +324,17 @@ static void slp_go(slp_t *s, uint32_t seconds)
     ESP_LOGW("sleep", "deep sleep: %u s%s", (unsigned)seconds, s->wake_g > 0 ? " or wake pin" : "");
     if (seconds) esp_sleep_enable_timer_wakeup((uint64_t)seconds * 1000000ULL);
     if (s->wake_g > 0) {
+#if SOC_PM_SUPPORT_EXT0_WAKEUP   /* S2 / S3: one RTC pin, its level */
         rtc_gpio_pullup_en(s->wake_g);
         if (s->wake_level) { rtc_gpio_pullup_dis(s->wake_g); rtc_gpio_pulldown_en(s->wake_g); }
         esp_sleep_enable_ext0_wakeup(s->wake_g, s->wake_level);
+#elif SOC_GPIO_SUPPORT_DEEPSLEEP_WAKEUP   /* C3: GPIO0-5, C6: GPIO0-7 */
+        esp_deep_sleep_enable_gpio_wakeup(1ULL << s->wake_g, s->wake_level ? ESP_GPIO_WAKEUP_GPIO_HIGH : ESP_GPIO_WAKEUP_GPIO_LOW);
+#endif
     }
+#if !SOC_GPIO_SUPPORT_HOLD_SINGLE_IO_IN_DSLP
     if (s->hold) gpio_deep_sleep_hold_en();   /* outputs keep their level (they are held already) */
+#endif
     vTaskDelay(pdMS_TO_TICKS(200));           /* the last log line and replies go out */
     esp_deep_sleep_start();
 }

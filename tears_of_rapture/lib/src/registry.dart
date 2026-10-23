@@ -180,7 +180,9 @@ class DeviceRegistry extends ChangeNotifier {
 
     final fresh = <SerialPortInfo>[];
     for (final p in ports) {
-      if (p.isBootloader) {
+      // S2 ROM: certainly no program. USB-Serial-JTAG (0x1001) is an S3 in
+      // download mode or a C3 / C6 that may run our program: ask it first.
+      if (p.isBootloader && !p.isUsbJtag) {
         fresh.add(p);
         continue;
       }
@@ -379,7 +381,12 @@ class DeviceRegistry extends ChangeNotifier {
     d
         .command(
           'set_cloud',
-          args: {'host': c.host, 'port': c.port, 'user': c.user, 'pass': c.pass},
+          args: {
+            'host': c.host,
+            'port': c.port,
+            'user': c.user,
+            'pass': c.pass,
+          },
         )
         .then((_) async {
           await cloudSentTo(d.id);

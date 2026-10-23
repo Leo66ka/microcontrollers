@@ -26,6 +26,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "soc/soc_caps.h"
 #include "api.h"
 #include "board.h"
 #include "cfg.h"
@@ -180,7 +181,14 @@ static bool r_out(int g)
 }
 static bool r_adc(int g) { return r_any(g) && board_pin_adc(g) > 0; }
 static bool r_ulp(int g) { return r_any(g) && board_pin_is_rtc(g); }
-static bool r_touch(int g) { return r_any(g) && g >= 1 && g <= 14; }
+static bool r_touch(int g)
+{
+#if SOC_TOUCH_SENSOR_SUPPORTED
+    return r_any(g) && g >= 1 && g <= 14;
+#else
+    return false;   /* no capacitive touch on C3 / C6 */
+#endif
+}
 static bool r_adc1(int g) { return r_any(g) && board_pin_adc(g) == 1; }
 
 static void add_role(cJSON *roles, const char *k, bool (*ok)(int))

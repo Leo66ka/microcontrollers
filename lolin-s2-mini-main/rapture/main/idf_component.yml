@@ -1,4 +1,7 @@
 dependencies:
   espressif/mdns: ^1.8.0
-  espressif/esp_tinyusb: "^3.0.0"
+  espressif/esp_tinyusb:
+    version: "^3.0.0"
+    rules:
+      - if: "target in [esp32s2, esp32s3]"   # our USB port; C3 / C6 use the USB-Serial-JTAG
   espressif/led_strip: "^3.0.0"

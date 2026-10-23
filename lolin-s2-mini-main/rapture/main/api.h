@@ -7,6 +7,10 @@
 #include "sdkconfig.h"
 #if CONFIG_IDF_TARGET_ESP32S3
 #define FW_BOARD   "lolin_s3_mini"
+#elif CONFIG_IDF_TARGET_ESP32C3
+#define FW_BOARD   "generic_c3"
+#elif CONFIG_IDF_TARGET_ESP32C6
+#define FW_BOARD   "generic_c6"
 #else
 #define FW_BOARD   "lolin_s2_mini"
 #endif
