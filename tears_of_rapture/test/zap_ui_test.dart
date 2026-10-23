@@ -126,7 +126,8 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 100));
 
-      expect(find.text('Питание'), findsOneWidget);
+      // the toggle buttons (control, settings) and the power card title
+      expect(find.text('Питание'), findsWidgets);
       expect(find.text('11.84 В'), findsOneWidget);
       expect(
         find.text('Насос'),

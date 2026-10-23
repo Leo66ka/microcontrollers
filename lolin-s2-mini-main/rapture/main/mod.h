@@ -37,7 +37,7 @@ struct mod_drv; /* mod_drv.h */
 
 typedef struct {
     char       id[16];
-    char       name[32];
+    char       name[64];   /* UTF-8: 31 Cyrillic letters */
     char       icon[24];
     mod_type_t type;
     const struct mod_drv *drv;   /* MOD_DRV */

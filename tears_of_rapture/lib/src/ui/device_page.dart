@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_services.dart';
 import '../device.dart';
@@ -44,6 +45,15 @@ class DevicePage extends StatelessWidget {
   }
 }
 
+/// One panel of the controller page: a toggle button and the card it opens.
+class _Panel {
+  const _Panel(this.key, this.label, this.icon, this.build);
+  final String key;
+  final String label;
+  final IconData icon;
+  final Widget Function() build;
+}
+
 /// Everything about one controller.
 class DeviceView extends StatefulWidget {
   const DeviceView({super.key, required this.device});
@@ -78,82 +88,298 @@ class _DeviceViewState extends State<DeviceView> {
     }
   }
 
+  // ---------------------------------------------------------------- panels
+
+  /// Open panels per program kind ("rapture" / "zap" / "pump"), kept in prefs.
+  static final Map<String, Set<String>> _open = {};
+  static const _defaultOpen = {'signals', 'zap_power', 'pump'};
+
+  String get _kind => d.isRapture
+      ? 'rapture'
+      : d.isZap
+      ? 'zap'
+      : 'pump';
+
+  Set<String> get _openNow => _open[_kind] ?? _defaultOpen;
+
+  Future<void> _loadOpen() async {
+    if (_open.containsKey(_kind)) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final l = prefs.getStringList('device_panels_$_kind');
+      if (l != null && mounted) setState(() => _open[_kind] = l.toSet());
+    } catch (_) {
+      // no storage (tests): defaults
+    }
+  }
+
+  void _toggle(String key) {
+    final s = {..._openNow};
+    s.contains(key) ? s.remove(key) : s.add(key);
+    setState(() => _open[_kind] = s);
+    SharedPreferences.getInstance()
+        .then((p) => p.setStringList('device_panels_$_kind', s.toList()))
+        .catchError((_) => false);
+  }
+
+  List<List<_Panel>> _rows() {
+    // strips / matrices of a modular board: one studio each
+    final strips = [
+      for (final p in (d.preset?['pins'] as List? ?? const []))
+        if (p is Map && p['type'] == 'ws2812') gpiosOf(p).first,
+    ];
+    final control = d.isRapture
+        ? [
+            _Panel(
+              'signals',
+              'Сигналы',
+              Icons.toggle_on,
+              () => SignalsPanel(device: d, run: _run),
+            ),
+            _Panel(
+              'timers',
+              'Таймеры',
+              Icons.timer,
+              () => TimersPanel(device: d, run: _run),
+            ),
+            _Panel(
+              'modules',
+              'Модули',
+              Icons.extension,
+              () => ModulesPanel(device: d, run: _run),
+            ),
+            for (final g in strips)
+              _Panel(
+                'studio$g',
+                strips.length > 1 ? 'Лента GPIO$g' : 'Лента',
+                Icons.palette,
+                () => LedStudioCard(
+                  key: ValueKey('studio$g'),
+                  device: d,
+                  gpio: g,
+                  run: _run,
+                ),
+              ),
+            _Panel(
+              'screen',
+              'Экран',
+              Icons.monitor,
+              () => _DisplayCard(device: d, run: _run, settings: false),
+            ),
+          ]
+        : d.isZap
+        ? [
+            _Panel(
+              'zap_power',
+              'Питание',
+              Icons.bolt,
+              () => ZapPowerCard(device: d),
+            ),
+            _Panel(
+              'inverter',
+              'Инвертор',
+              Icons.electrical_services,
+              () => InverterCard(device: d),
+            ),
+            _Panel(
+              'zap_channels',
+              'Каналы',
+              Icons.toggle_on,
+              () => ZapChannelsCard(device: d, run: _run),
+            ),
+            _Panel(
+              'screen',
+              'Экран',
+              Icons.monitor,
+              () => _DisplayCard(device: d, run: _run, settings: false),
+            ),
+          ]
+        : [
+            _Panel('pump', 'Насос', Icons.water_drop, () => _pumpCard(context)),
+            _Panel(
+              'control',
+              'Управление',
+              Icons.tune,
+              () => _controlCard(context),
+            ),
+            _Panel('inputs', 'Входы', Icons.input, () => _inputsCard(context)),
+            _Panel('ulp', 'ULP', Icons.memory, () => _ulpCard(context)),
+            _Panel(
+              'screen',
+              'Экран',
+              Icons.monitor,
+              () => _DisplayCard(device: d, run: _run, settings: false),
+            ),
+          ];
+    final settings = [
+      if (d.isRapture)
+        _Panel(
+          'constructor',
+          'Конструктор',
+          Icons.construction,
+          () => PresetEditorCard(device: d, run: _run),
+        )
+      else if (d.isZap) ...[
+        _Panel(
+          'zap_settings',
+          'Питание',
+          Icons.bolt,
+          () => ZapPowerSettingsCard(device: d, run: _run),
+        ),
+        _Panel(
+          'inverter_settings',
+          'Инвертор',
+          Icons.electrical_services,
+          () => InverterSettingsCard(device: d, run: _run),
+        ),
+      ] else ...[
+        _Panel(
+          'config',
+          'Цикл',
+          Icons.settings,
+          () => _ConfigCard(device: d, run: _run),
+        ),
+        _Panel(
+          'pins',
+          'Пины',
+          Icons.memory,
+          () => PinsCard(device: d, run: _run),
+        ),
+      ],
+      _Panel(
+        'screen_settings',
+        'Экран',
+        Icons.monitor,
+        () => _DisplayCard(device: d, run: _run, preview: false),
+      ),
+    ];
+    final link = [
+      _Panel('wifi', 'Wi-Fi', Icons.wifi, () => _wifiCard(context)),
+      _Panel(
+        'signal',
+        'Сигнал и интернет',
+        Icons.network_check,
+        () => SignalCard(device: d),
+      ),
+      _Panel('cloud', 'Облако', Icons.cloud, () => BoardCloudCard(device: d)),
+      _Panel(
+        'firmware',
+        'Прошивка',
+        Icons.system_update,
+        () => _FirmwareCard(device: d),
+      ),
+      _Panel(
+        'device',
+        'Контроллер',
+        Icons.info_outline,
+        () => _deviceCard(context),
+      ),
+    ];
+    final debug = [
+      _Panel(
+        'console',
+        'Консоль',
+        Icons.terminal,
+        () => _ConsoleCard(device: d),
+      ),
+      _Panel('log', 'Журнал', Icons.receipt_long, () => _LogCard(device: d)),
+    ];
+    return [control, settings, link, debug];
+  }
+
+  static const _rowTitles = [
+    'Управление',
+    'Настройка',
+    'Связь и плата',
+    'Отладка',
+  ];
+
+  Widget _row(BuildContext context, int i, List<_Panel> panels, bool two) {
+    final t = Theme.of(context);
+    final open = _openNow;
+    final shown = [
+      for (final p in panels)
+        if (open.contains(p.key))
+          KeyedSubtree(key: ValueKey('panel_${p.key}'), child: p.build()),
+    ];
+    Widget body;
+    if (shown.isEmpty) {
+      body = const SizedBox.shrink();
+    } else if (two && shown.length > 1) {
+      // wide window: open panels side by side, in two columns
+      body = Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              children: [for (var k = 0; k < shown.length; k += 2) shown[k]],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              children: [for (var k = 1; k < shown.length; k += 2) shown[k]],
+            ),
+          ),
+        ],
+      );
+    } else {
+      body = Column(children: shown);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+          child: Text(
+            _rowTitles[i],
+            style: t.textTheme.labelLarge?.copyWith(
+              color: t.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final p in panels)
+              FilterChip(
+                avatar: Icon(p.icon, size: 18),
+                label: Text(p.label),
+                showCheckmark: false,
+                selected: open.contains(p.key),
+                onSelected: (_) => _toggle(p.key),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        body,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    _loadOpen();
     return ListenableBuilder(
       listenable: d,
       builder: (context, _) => LayoutBuilder(
         builder: (context, box) {
           final two = box.maxWidth >= 1100;
-          // The program on the controller decides the cards (hub for all programs).
-          // strips / matrices of a modular board: one studio each
-          final strips = [
-            for (final p in (d.preset?['pins'] as List? ?? const []))
-              if (p is Map && p['type'] == 'ws2812') gpiosOf(p).first,
-          ];
-          final left = d.isRapture
-              ? [
-                  _header(context),
-                  PresetBar(device: d, run: _run),
-                  SignalsPanel(device: d, run: _run),
-                  TimersPanel(device: d, run: _run),
-                  ModulesPanel(device: d, run: _run),
-                  for (final g in strips)
-                    LedStudioCard(
-                      key: ValueKey('studio$g'),
-                      device: d,
-                      gpio: g,
-                      run: _run,
-                    ),
-                ]
-              : d.isZap
-              ? [
-                  _header(context),
-                  ZapPowerCard(device: d),
-                  InverterCard(device: d),
-                  ZapChannelsCard(device: d, run: _run),
-                ]
-              : [
-                  _header(context),
-                  _pumpCard(context),
-                  _controlCard(context),
-                  _inputsCard(context),
-                  _ulpCard(context),
-                ];
-          final right = [
-            if (d.isRapture)
-              PresetEditorCard(device: d, run: _run)
-            else if (d.isZap) ...[
-              ZapPowerSettingsCard(device: d, run: _run),
-              InverterSettingsCard(device: d, run: _run),
-            ] else
-              _ConfigCard(device: d, run: _run),
-            if (!d.isRapture) PinsCard(device: d, run: _run),
-            _DisplayCard(device: d, run: _run),
-            SignalCard(device: d),
-            // Telegram is hidden for now (telegram_card.dart is kept):
-            // if (d.isRapture) TelegramCard(device: d, run: _run),
-            _wifiCard(context),
-            BoardCloudCard(device: d),
-            _FirmwareCard(device: d),
-            _deviceCard(context),
-          ];
-          final bottom = [_ConsoleCard(device: d), _LogCard(device: d)];
-          return ListView(
+          final rows = _rows();
+          // A plain column (not a lazy list): cards above the viewport keep
+          // their real height, so the page does not jump while scrolling.
+          return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            children: two
-                ? [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: Column(children: left)),
-                        const SizedBox(width: 12),
-                        Expanded(child: Column(children: right)),
-                      ],
-                    ),
-                    ...bottom,
-                  ]
-                : [...left, ...right, ...bottom],
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _header(context),
+                if (d.isRapture) PresetBar(device: d, run: _run),
+                for (var i = 0; i < rows.length; i++)
+                  _row(context, i, rows[i], two),
+              ],
+            ),
           );
         },
       ),
@@ -1475,9 +1701,16 @@ class _FirmwareCardState extends State<_FirmwareCard> {
 // ------------------------------------------------------------------ OLED screen
 
 class _DisplayCard extends StatefulWidget {
-  const _DisplayCard({required this.device, required this.run});
+  const _DisplayCard({
+    required this.device,
+    required this.run,
+    this.preview = true,
+    this.settings = true,
+  });
 
   final PumpDevice device;
+  final bool preview; // live picture
+  final bool settings; // what to show, power saving, brightness
   final Future<void> Function(Future<void> Function(), [String?]) run;
 
   @override
@@ -1522,6 +1755,7 @@ class _DisplayCardState extends State<_DisplayCard> {
     super.initState();
     _load();
     var n = 0;
+    if (!widget.preview) return;
     _poll = Timer.periodic(const Duration(seconds: 1), (_) {
       // through the internet every 5 s: the broker's free traffic is limited
       if (d.online && (!d.viaCloud || n++ % 5 == 0)) d.refreshScreen();
@@ -1594,49 +1828,68 @@ class _DisplayCardState extends State<_DisplayCard> {
     final frame = d.screen;
     // changed elsewhere (another app): show it, unless you are editing here
     final now = d.display;
-    if (_loaded && !_dirty && now != null && !identical(now, _shown)) _fill(now);
+    if (_loaded && !_dirty && now != null && !identical(now, _shown)) {
+      _fill(now);
+    }
+    final wake = OutlinedButton.icon(
+      onPressed: d.online ? () => widget.run(d.wakeScreen) : null,
+      icon: const Icon(Icons.light_mode),
+      label: const Text('Разбудить экран'),
+    );
     return SectionCard(
-      title: 'Экран контроллера',
+      title: widget.settings ? 'Настройки экрана' : 'Экран контроллера',
       icon: Icons.monitor,
-      trailing: IconButton(
-        tooltip: 'Загрузить с контроллера',
-        icon: const Icon(Icons.download),
-        onPressed: _load,
-      ),
+      trailing: widget.settings
+          ? IconButton(
+              tooltip: 'Загрузить с контроллера',
+              icon: const Icon(Icons.download),
+              onPressed: _load,
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // live preview
-          Center(
-            child: Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1B2433),
-                    borderRadius: BorderRadius.circular(8),
+          if (widget.preview)
+            Center(
+              child: Column(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1B2433),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    // scales down on a phone, at most 3x the 128x64 panel
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 128 * 3),
+                      child: AspectRatio(
+                        aspectRatio: 2,
+                        child: frame == null
+                            ? const Center(child: CircularProgressIndicator())
+                            : CustomPaint(painter: _OledPainter(frame)),
+                      ),
+                    ),
                   ),
-                  child: SizedBox(
-                    width: 128 * 3,
-                    height: 64 * 3,
-                    child: frame == null
-                        ? const Center(child: CircularProgressIndicator())
-                        : CustomPaint(painter: _OledPainter(frame)),
+                  const SizedBox(height: 4),
+                  Text(
+                    frame == null
+                        ? 'загрузка изображения…'
+                        : '${frame.on ? 'экран включён' : 'экран погашен (показано, что будет при включении)'}'
+                              '${frame.pages > 1 ? ' · страница ${frame.page} из ${frame.pages}' : ''}',
+                    style: t.textTheme.bodySmall,
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  frame == null
-                      ? 'загрузка изображения…'
-                      : '${frame.on ? 'экран включён' : 'экран погашен (показано, что будет при включении)'}'
-                            '${frame.pages > 1 ? ' · страница ${frame.page} из ${frame.pages}' : ''}',
-                  style: t.textTheme.bodySmall,
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          if (!_loaded)
+          if (widget.preview && !widget.settings) ...[
+            const SizedBox(height: 8),
+            Center(child: wake),
+          ],
+          if (widget.preview && widget.settings) const SizedBox(height: 12),
+          if (!widget.settings)
+            const SizedBox.shrink()
+          else if (!_loaded)
             const LinearProgressIndicator()
           else ...[
             Text(
@@ -1725,7 +1978,9 @@ class _DisplayCardState extends State<_DisplayCard> {
               SwitchListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Будить экран, когда меняется показанный сигнал'),
+                title: const Text(
+                  'Будить экран, когда меняется показанный сигнал',
+                ),
                 value: _wakeOnChange,
                 onChanged: (v) => _changed(() => _wakeOnChange = v),
               ),
@@ -1777,11 +2032,7 @@ class _DisplayCardState extends State<_DisplayCard> {
                   icon: const Icon(Icons.save),
                   label: const Text('Сохранить'),
                 ),
-                OutlinedButton.icon(
-                  onPressed: d.online ? () => widget.run(d.wakeScreen) : null,
-                  icon: const Icon(Icons.light_mode),
-                  label: const Text('Разбудить экран'),
-                ),
+                wake,
               ],
             ),
             const SizedBox(height: 6),

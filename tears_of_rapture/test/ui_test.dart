@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tears_of_rapture/src/device.dart';
 import 'package:tears_of_rapture/src/link/link.dart';
 import 'package:tears_of_rapture/src/models.dart';
@@ -147,10 +148,32 @@ void main() {
       testWidgets('device view ${variant.key} at ${size.width.toInt()}px', (
         tester,
       ) async {
+        // every panel open, so every card is built and checked
+        SharedPreferences.setMockInitialValues({
+          'device_panels_pump': [
+            'pump',
+            'control',
+            'inputs',
+            'ulp',
+            'screen',
+            'config',
+            'pins',
+            'screen_settings',
+            'wifi',
+            'signal',
+            'cloud',
+            'firmware',
+            'device',
+            'console',
+            'log',
+          ],
+        });
         final d = _device(variant.value);
         await _pump(tester, DeviceView(device: d), size);
-        expect(find.text('Насос'), findsOneWidget);
-        // the list is lazy: scroll to the Wi-Fi card first
+        await tester.pump();
+        // the toggle button and the card title
+        expect(find.text('Насос'), findsWidgets);
+        // scroll to the Wi-Fi card
         await tester.scrollUntilVisible(
           find.text('Garage'),
           300,
@@ -165,7 +188,10 @@ void main() {
         );
         expect(find.text('Шкала до отключения'), findsOneWidget);
         // scroll through everything so every card gets laid out
-        await tester.drag(find.byType(ListView).first, const Offset(0, -3000));
+        await tester.drag(
+          find.byType(SingleChildScrollView).first,
+          const Offset(0, -3000),
+        );
         await tester.pump();
         await tester.pumpWidget(const SizedBox());
         d.dispose();

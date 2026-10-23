@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include <time.h>
 #include "esp_attr.h"
@@ -122,7 +123,16 @@ static char s_err[160];
 static void jstr_name(mod_cfg_t *m)
 {
     cJSON *n = cJSON_GetObjectItem(m->p, "name"), *ic = cJSON_GetObjectItem(m->p, "icon");
-    if (cJSON_IsString(n)) snprintf(m->name, sizeof(m->name), "%s", n->valuestring);
+    if (cJSON_IsString(n)) {
+        snprintf(m->name, sizeof(m->name), "%s", n->valuestring);
+        /* too long: cut at a whole UTF-8 letter, a half one breaks the JSON */
+        const char *src = n->valuestring;
+        size_t l = strlen(m->name);
+        if (strlen(src) > l) {
+            while (l && ((uint8_t)src[l] & 0xC0) == 0x80) l--;
+            m->name[l] = 0;
+        }
+    }
     if (cJSON_IsString(ic)) snprintf(m->icon, sizeof(m->icon), "%s", ic->valuestring);
 }
 #define FAIL(...) do { snprintf(s_err, sizeof(s_err), __VA_ARGS__); return s_err; } while (0)

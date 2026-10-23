@@ -37,6 +37,14 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 100));
+      // the section is in the "Контроллер" panel: open it
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilterChip, 'Контроллер'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.widgetWithText(FilterChip, 'Контроллер'));
+      await tester.pump(const Duration(milliseconds: 100));
       await tester.scrollUntilVisible(
         find.text('Перепрошивка и сброс'),
         300,
