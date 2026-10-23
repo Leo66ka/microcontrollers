@@ -580,7 +580,7 @@ static void button_action(int i)
         }
     } else if (r->target_sig >= 0) {
         bool want = !strcmp(a, "on") ? true : !strcmp(a, "off") ? false : !sig_on(r->target_sig);
-        sig_set(s_cfg->signals[r->target_sig].id, want);
+        sig_post(r->target_sig, want);   /* never sig_set here: deadlock with a preset change */
     }
     s_dirty_us = esp_timer_get_time();
     ESP_LOGI(TAG, "%s: %s", m->id, a);

@@ -348,6 +348,13 @@ class _ProgramCard extends StatelessWidget {
                   icon: const Icon(Icons.download_for_offline),
                   label: const Text('Прошить контроллер…'),
                 ),
+                FilledButton.tonalIcon(
+                  onPressed: busy == null && program.isBuilt
+                      ? () => _updateAll(context)
+                      : null,
+                  icon: const Icon(Icons.system_update_alt),
+                  label: const Text('Обновить все платы…'),
+                ),
                 OutlinedButton.icon(
                   onPressed: () => _export(context),
                   icon: const Icon(Icons.ios_share),
@@ -378,6 +385,172 @@ class _ProgramCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ update every board
+
+extension _UpdateAll on _ProgramCard {
+  /// Every board on Wi-Fi that runs this program gets the new build (its own
+  /// chip's), one after another. Settings and the preset stay.
+  Future<void> _updateAll(BuildContext context) async {
+    final boards = [
+      for (final d in registry.sorted)
+        if (d.canUpdateOverWifi && d.info?.project == program.project) d,
+    ];
+    final others = registry.sorted
+        .where(
+          (d) => d.info?.project == program.project && !d.canUpdateOverWifi,
+        )
+        .map((d) => d.name)
+        .toList();
+    final picked = await showDialog<List<PumpDevice>>(
+      context: context,
+      builder: (_) =>
+          _PickBoards(program: program, boards: boards, offline: others),
+    );
+    if (picked == null || picked.isEmpty || !context.mounted) return;
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => RunDialog(
+        title:
+            '«${program.name}» на ${picked.length} плат${picked.length == 1
+                ? 'у'
+                : picked.length < 5
+                ? 'ы'
+                : ''} по Wi-Fi',
+        job: (log, progress) async {
+          var ok = 0;
+          for (var i = 0; i < picked.length; i++) {
+            final d = picked[i];
+            final chip = d.info?.chipTarget ?? program.target;
+            log(
+              '— ${d.name} (${chip.toUpperCase()}) ${i + 1}/${picked.length}',
+            );
+            try {
+              if (!program.isBuiltFor(chip)) {
+                progress(
+                  FlashProgress()..stage = 'Сборка для ${chip.toUpperCase()}',
+                );
+                if (!await library.build(program, log, target: chip)) {
+                  log('✗ сборка не удалась');
+                  continue;
+                }
+              }
+              final img = program.readImageFor(chip);
+              if (img == null) {
+                log('✗ нет собранного файла для $chip');
+                continue;
+              }
+              void onChange() => progress(
+                FlashProgress()
+                  ..stage = '${d.name}: ${d.otaStage ?? 'готово'}'
+                  ..value = d.otaProgress < 1 ? d.otaProgress : null,
+              );
+              d.addListener(onChange);
+              try {
+                log('✓ ${await d.updateFirmware(img)}');
+                ok++;
+              } finally {
+                d.removeListener(onChange);
+              }
+            } catch (e) {
+              log('✗ $e');
+            }
+          }
+          log(
+            ok == picked.length
+                ? 'Готово: обновлены все ($ok)'
+                : 'Обновлено $ok из ${picked.length}',
+          );
+          return ok == picked.length;
+        },
+      ),
+    );
+  }
+}
+
+class _PickBoards extends StatefulWidget {
+  const _PickBoards({
+    required this.program,
+    required this.boards,
+    required this.offline,
+  });
+  final Program program;
+  final List<PumpDevice> boards;
+  final List<String> offline;
+
+  @override
+  State<_PickBoards> createState() => _PickBoardsState();
+}
+
+class _PickBoardsState extends State<_PickBoards> {
+  late final Set<String> _on = {for (final d in widget.boards) d.id};
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    return AlertDialog(
+      title: Text('Обновить «${widget.program.name}»'),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Каждая плата получит сборку под свой чип (S2 / S3) по Wi-Fi, по очереди. '
+                'Настройки, Wi-Fi, облако и пресет остаются.',
+                style: t.textTheme.bodySmall,
+              ),
+              if (widget.boards.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 12),
+                  child: Text('Нет плат с этой программой на связи по Wi-Fi.'),
+                ),
+              for (final d in widget.boards)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: _on.contains(d.id),
+                  title: Text(d.name),
+                  subtitle: Text(
+                    '${(d.info?.chipTarget ?? '?').toUpperCase()} · сейчас ${d.info?.fw ?? '?'} (сборка ${d.info?.buildStamp ?? '?'})',
+                  ),
+                  onChanged: (v) => setState(
+                    () => v == true ? _on.add(d.id) : _on.remove(d.id),
+                  ),
+                ),
+              if (widget.offline.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Не на связи по Wi-Fi (обновить позже или по USB): ${widget.offline.join(', ')}',
+                    style: t.textTheme.bodySmall,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          onPressed: _on.isEmpty
+              ? null
+              : () => Navigator.pop(context, [
+                  for (final d in widget.boards)
+                    if (_on.contains(d.id)) d,
+                ]),
+          child: Text('Обновить (${_on.length})'),
+        ),
+      ],
     );
   }
 }

@@ -23,6 +23,13 @@ static float s_manual[CFG_MAX_SIGNALS];
 static uint32_t s_changes;
 static int64_t s_dirty_us;   /* manual values changed: save to NVS after a quiet moment */
 
+/* Values for manual signals asked for by modules (sig_post): they must not
+ * wait for s_lock (a preset being applied holds it while it waits for the
+ * modules: deadlock), so the signal task takes them over on its next tick. */
+static portMUX_TYPE s_post_mux = portMUX_INITIALIZER_UNLOCKED;
+static float s_post_val[CFG_MAX_SIGNALS];
+static uint32_t s_post_mask;
+
 /* per output pin, accumulated over all bindings every tick */
 static bool s_acc_on[CFG_MAX_PINS];
 static float s_acc_duty[CFG_MAX_PINS];
@@ -176,6 +183,33 @@ static void drive(const cfg_t *c, uint32_t now_ms)
     }
 }
 
+static void take_posts(const cfg_t *c)
+{
+    float v[CFG_MAX_SIGNALS];
+    taskENTER_CRITICAL(&s_post_mux);
+    uint32_t m = s_post_mask;
+    s_post_mask = 0;
+    memcpy(v, s_post_val, sizeof(v));
+    taskEXIT_CRITICAL(&s_post_mux);
+    for (int i = 0; m && i < c->nsignals; i++) {
+        if (!(m >> i & 1) || c->signals[i].src != SRC_MANUAL) continue;
+        float x = c->signals[i].is_value ? v[i] : (v[i] != 0);
+        if (s_manual[i] != x) {
+            s_manual[i] = x;
+            s_dirty_us = esp_timer_get_time();
+        }
+    }
+}
+
+void sig_post(int i, float value)
+{
+    if (i < 0 || i >= CFG_MAX_SIGNALS) return;
+    taskENTER_CRITICAL(&s_post_mux);
+    s_post_val[i] = value;
+    s_post_mask |= 1u << i;
+    taskEXIT_CRITICAL(&s_post_mux);
+}
+
 static void sig_task(void *arg)
 {
     TickType_t last = xTaskGetTickCount();
@@ -185,6 +219,7 @@ static void sig_task(void *arg)
         mod_tick(TICK_MS);
         xSemaphoreTake(s_lock, portMAX_DELAY);
         if (s_cfg) {
+            take_posts(s_cfg);
             eval(s_cfg);
             drive(s_cfg, (uint32_t)(esp_timer_get_time() / 1000));
             if (s_dirty_us && esp_timer_get_time() - s_dirty_us > 3000000) {
@@ -215,6 +250,9 @@ void sig_pause(void)
 
 void sig_apply(const cfg_t *c)
 {
+    taskENTER_CRITICAL(&s_post_mux);
+    s_post_mask = 0;   /* asked for under the old preset: indexes changed */
+    taskEXIT_CRITICAL(&s_post_mux);
     s_cfg = c;
     memset(s_val, 0, sizeof(s_val));
     memset(s_on, 0, sizeof(s_on));

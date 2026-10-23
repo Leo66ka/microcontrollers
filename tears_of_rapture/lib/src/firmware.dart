@@ -16,6 +16,7 @@ class FirmwareImage {
     this.date,
     this.time,
     this.idf,
+    this.chip,
   );
 
   final Uint8List bytes;
@@ -25,6 +26,9 @@ class FirmwareImage {
   final String date;
   final String time;
   final String idf;
+
+  /// ESP-IDF target the image was built for: esp32s2, esp32s3, ...
+  final String chip;
 
   int get size => bytes.length;
 
@@ -43,9 +47,11 @@ class FirmwareImage {
       );
     }
     final bd = ByteData.sublistView(b);
-    const chipIdEsp32S2 = 2;
-    if (bd.getUint16(12, Endian.little) != chipIdEsp32S2) {
-      throw const FormatException('прошивка собрана не для ESP32-S2');
+    // chip id in the image header (esptool numbering)
+    const chips = {0: 'esp32', 2: 'esp32s2', 5: 'esp32c3', 9: 'esp32s3', 12: 'esp32c2', 13: 'esp32c6', 16: 'esp32h2'};
+    final chip = chips[bd.getUint16(12, Endian.little)];
+    if (chip != 'esp32s2' && chip != 'esp32s3') {
+      throw FormatException('прошивка для ${chip ?? 'неизвестного чипа'}: нужны ESP32-S2 или ESP32-S3');
     }
     if (bd.getUint32(descOff, Endian.little) != 0xABCD5432) {
       throw const FormatException(
@@ -66,6 +72,7 @@ class FirmwareImage {
       str(96, 16),
       str(80, 16),
       str(112, 32),
+      chip!,
     );
     return img;
   }

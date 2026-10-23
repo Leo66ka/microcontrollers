@@ -782,6 +782,12 @@ class PumpDevice extends ChangeNotifier {
     if (link is! HttpLink || !link.isOpen) {
       throw LinkException('нужна связь по Wi-Fi');
     }
+    final mine = info?.chipTarget;
+    if (mine != null && mine != img.chip) {
+      throw LinkException(
+        'файл собран для ${img.chip.toUpperCase()}, а на «$name» ${mine.toUpperCase()}',
+      );
+    }
     final oldStamp = info?.buildStamp;
     void stage(String s, [double p = 0]) {
       otaStage = s;

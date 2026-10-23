@@ -550,7 +550,7 @@ static void tm_tick(void *st, uint32_t dt)
         s->seen_at = t;
     }
     if (s->target >= 0 && s->on != sig_on(s->target)) {
-        sig_set(s->target_id, s->on);
+        sig_post(s->target, s->on);   /* never sig_set here: deadlock with a preset change */
         s->last_target = s->on;
     }
 }

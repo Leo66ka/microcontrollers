@@ -16,7 +16,10 @@ void sig_apply(const cfg_t *c);        /* new preset; resumes */
 
 float sig_value(int i);                /* current value (bool signals: 0 / 1) */
 bool  sig_on(int i);
-const char *sig_set(const char *id, float value);   /* manual / module signals; NULL = ok */
+const char *sig_set(const char *id, float value);   /* manual signals; NULL = ok (waits for the signal task) */
+/* For modules (they run with the module lock held): never waits, the signal
+ * task takes the value on its next tick (manual signals only). */
+void sig_post(int index, float value);
 uint32_t sig_changes(void);            /* increments when a shown signal changes (screen wake) */
 
 cJSON *sig_json(void);                 /* [{id, name, icon, unit, kind, value, on, src, ...}] */
