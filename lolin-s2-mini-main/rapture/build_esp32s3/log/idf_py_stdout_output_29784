@@ -1,0 +1,13 @@
+Command: ninja all
+[1/14] Performing build step for 'ulp_main'
+ninja: no work to do.
+[2/7] No install step for 'ulp_main'
+[3/7] Completed 'ulp_main'
+[4/7] Performing build step for 'bootloader'
+[1/1] cd /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader/esp-idf/esptool_py && /Users/lev/.espressif/python_env/idf5.5_py3.12_env/bin/python /Users/lev/esp/esp-idf-v5.5.6/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x0 /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader/bootloader.bin
+Bootloader binary size 0x5040 bytes. 0x2fc0 bytes (37%) free.
+[5/7] No install step for 'bootloader'
+[6/7] cd /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/esptool_py && /Users/lev/.espressif/python_env/idf5.5_py3.12_env/bin/python /Users/lev/esp/esp-idf-v5.5.6/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/partition_table/partition-table.bin /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/rapture.bin
+rapture.bin binary size 0x16edf0 bytes. Smallest app partition is 0x180000 bytes. 0x11210 bytes (4%) free.
+Warning: The smallest app partition is nearly full (4% free space left)!
+[7/7] Completed 'bootloader'

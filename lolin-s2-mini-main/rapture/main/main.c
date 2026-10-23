@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include "cJSON.h"
 #include "esp_heap_caps.h"
+#include "soc/soc_caps.h"
 #include "esp_log.h"
 #include "api.h"
 #include "cfg.h"
@@ -30,8 +31,12 @@ static void *json_malloc(size_t n)
 
 void app_main(void)
 {
+#if SOC_SPIRAM_SUPPORTED
     cJSON_Hooks hooks = {.malloc_fn = json_malloc, .free_fn = free};
     cJSON_InitHooks(&hooks);
+#else
+    (void)json_malloc;   /* no PSRAM: default hooks, printing grows buffers with realloc */
+#endif
     settings_init();
     clock_init();
     cfg_init();          /* pins, signals, LEDs from the stored preset */

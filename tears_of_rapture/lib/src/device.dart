@@ -529,12 +529,47 @@ class PumpDevice extends ChangeNotifier {
     }
   }
 
+  /// Module catalogs by firmware ("modules_ref" id): fetched once, in slices.
+  static final Map<String, List<ModType>> _catalogs = {};
+
+  static Future<List<ModType>> _moduleCatalog(ControllerLink l, Map ref) async {
+    final id = '${ref['id']}';
+    final size = (ref['size'] as num?)?.toInt() ?? 0;
+    final known = _catalogs[id];
+    if (known != null) return known;
+    final text = StringBuffer();
+    var off = 0;
+    while (off < size) {
+      final d = await l.request(
+        'mod_catalog',
+        args: {'off': off, 'len': 3072},
+        timeout: const Duration(seconds: 5),
+      );
+      final t = d is Map ? '${d['text'] ?? ''}' : '';
+      if (t.isEmpty) break;
+      text.write(t);
+      off += utf8.encode(t).length;
+    }
+    final list = [
+      for (final m in (jsonDecode(text.toString()) as List))
+        if (m is Map) ModType.fromJson(m.cast<String, dynamic>()),
+    ];
+    return _catalogs[id] = list;
+  }
+
   Future<void> refreshHw({bool quiet = false}) async {
     final l = link;
     if (l == null) return;
     try {
       final d = await l.request('get_hw');
-      if (d is Map) hw = RaptureHw.fromJson(d.cast<String, dynamic>());
+      if (d is Map) {
+        final j = d.cast<String, dynamic>();
+        final ref = j['modules_ref'];
+        hw = RaptureHw.fromJson(
+          j,
+          catalog: ref is Map ? await _moduleCatalog(l, ref) : null,
+        );
+      }
       _ok();
     } catch (e) {
       _onError(e, quiet: quiet);

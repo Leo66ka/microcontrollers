@@ -4,6 +4,7 @@ class BoardPin {
   BoardPin({
     required this.gpio,
     this.reserved,
+    this.note,
     required this.rtc,
     required this.adc,
   });
@@ -11,12 +12,14 @@ class BoardPin {
   factory BoardPin.fromJson(Map<String, dynamic> j) => BoardPin(
     gpio: (j['gpio'] as num).toInt(),
     reserved: j['reserved'] as String?,
+    note: j['note'] as String?,
     rtc: j['rtc'] == true,
     adc: (j['adc'] as num?)?.toInt() ?? 0,
   );
 
   final int gpio;
   final String? reserved; // why the pin should not be used, or null
+  final String? note; // usable, with a caveat (strapping pin, BOOT button)
   final bool rtc; // usable by the ULP
   final int adc; // 1 = ADC1, 2 = ADC2 (shared with Wi-Fi), 0 = none
 }

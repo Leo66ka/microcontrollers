@@ -67,4 +67,5 @@ float mod_out(int module, int out);
 /* NULL = ok; *reply (may stay NULL) carries data back to the app */
 const char *mod_cmd(const char *id, const char *action, cJSON *args, cJSON **reply);
 cJSON *mod_status_json(void);
-cJSON *mod_catalog_json(void);
+size_t mod_catalog_size(void);                            /* module catalog: JSON array text in flash */
+size_t mod_catalog_read(char *dst, size_t off, size_t n);  /* a slice, whole UTF-8 letters; returns its length */

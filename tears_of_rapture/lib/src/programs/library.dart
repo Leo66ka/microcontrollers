@@ -135,11 +135,42 @@ class Program {
 
   bool get isBuilt => lastBuild?.ok == true && appBinary != null;
 
-  /// Built for chip [t] (esp32s2, esp32s3, ...).
-  bool isBuiltFor(String t) => t == target
-      ? isBuilt
-      : appBinaryFor(t) != null &&
-            File('${buildFor(t).path}/flash_args').existsSync();
+  /// Built for chip [t] (esp32s2, esp32s3, ...) from the current sources:
+  /// a build older than any source file is stale (other chips are not rebuilt
+  /// by "Собрать", so their old image must not be flashed).
+  bool isBuiltFor(String t) {
+    final ok = t == target
+        ? isBuilt
+        : appBinaryFor(t) != null &&
+              File('${buildFor(t).path}/flash_args').existsSync();
+    if (!ok) return false;
+    final built = appBinaryFor(t)!.lastModifiedSync();
+    final newest = sourcesChangedAt();
+    return newest == null || !newest.isAfter(built);
+  }
+
+  /// Time of the newest source file (build folders and generated files skipped).
+  DateTime? sourcesChangedAt() {
+    if (!src.existsSync()) return null;
+    DateTime? newest;
+    void walk(Directory d) {
+      for (final e in d.listSync(followLinks: false)) {
+        final name = e.uri.pathSegments.where((x) => x.isNotEmpty).last;
+        if (_skip(name) || name == 'dependencies.lock') {
+          continue;
+        }
+        if (e is Directory) {
+          walk(e);
+        } else if (e is File) {
+          final m = e.lastModifiedSync();
+          if (newest == null || m.isAfter(newest!)) newest = m;
+        }
+      }
+    }
+
+    walk(src);
+    return newest;
+  }
 
   /// The application image (for OTA over Wi-Fi).
   File? get appBinary => appBinaryFor(target);
@@ -401,7 +432,11 @@ class ProgramLibrary extends ChangeNotifier {
   /// ESP-IDF reads sdkconfig.defaults only when the build has no sdkconfig yet.
   /// After the program's defaults changed (e.g. "Обновить из папки"), the old
   /// sdkconfig would silently keep the old options: rebuild from scratch.
-  void _dropStaleSdkconfig(Program p, Directory b, void Function(String) onLine) {
+  void _dropStaleSdkconfig(
+    Program p,
+    Directory b,
+    void Function(String) onLine,
+  ) {
     final cfg = File('${b.path}/sdkconfig');
     if (!cfg.existsSync()) return;
     final built = cfg.lastModifiedSync();

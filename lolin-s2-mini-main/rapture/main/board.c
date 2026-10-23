@@ -28,7 +28,6 @@ const char *board_reserved_reason(int pin)
 #if CONFIG_IDF_TARGET_ESP32C3
     switch (pin) {
     case 9:  return "кнопка BOOT (загрузка)";
-    case 2: case 8: return "загрузочный (strapping): только с внешней подтяжкой, осторожно";
     case 18: case 19: return "USB";
     case 11: case 12: case 13: case 14: case 15: case 16: case 17: return "флеш";
     default: return NULL;
@@ -36,7 +35,6 @@ const char *board_reserved_reason(int pin)
 #elif CONFIG_IDF_TARGET_ESP32C6
     switch (pin) {
     case 9:  return "кнопка BOOT (загрузка)";
-    case 8: case 15: return "загрузочный (strapping)";
     case 12: case 13: return "USB";
     case 24: case 25: case 26: case 27: case 28: case 29: case 30: return "флеш";
     default: return NULL;
@@ -49,6 +47,29 @@ const char *board_reserved_reason(int pin)
     case 26: case 27: case 28: case 29: case 30: case 31: case 32: return "флеш / PSRAM";
     default: return NULL;
     }
+#endif
+}
+
+/* Usable, with a caveat shown in the app (strapping pins read at power-up) */
+const char *board_pin_note(int pin)
+{
+#if CONFIG_IDF_TARGET_ESP32C3
+    if (pin == 8) return "встроенный светодиод; загрузочный: не тяните к земле при включении";
+    if (pin == 2) return "загрузочный: не тяните к земле при включении";
+#elif CONFIG_IDF_TARGET_ESP32C6
+    if (pin == 8) return "встроенный RGB-светодиод; загрузочный: не тяните к земле при включении";
+    if (pin == 15) return "загрузочный: не тяните к земле при включении";
+#endif
+    if (pin == board_boot_pin()) return "кнопка BOOT: можно как вход (кнопка на землю)";
+    return NULL;
+}
+
+int board_boot_pin(void)
+{
+#if CONFIG_IDF_TARGET_ESP32C3 || CONFIG_IDF_TARGET_ESP32C6
+    return 9;
+#else
+    return 0;
 #endif
 }
 
@@ -108,6 +129,8 @@ cJSON *board_pins_json(cJSON *used)
         cJSON_AddNumberToObject(it, "gpio", p);
         const char *r = board_reserved_reason(p);
         if (r) cJSON_AddStringToObject(it, "reserved", r);
+        const char *n = board_pin_note(p);
+        if (n) cJSON_AddStringToObject(it, "note", n);
         cJSON_AddBoolToObject(it, "rtc", board_pin_is_rtc(p));
         cJSON_AddNumberToObject(it, "adc", board_pin_adc(p));
         cJSON_AddItemToArray(pins, it);

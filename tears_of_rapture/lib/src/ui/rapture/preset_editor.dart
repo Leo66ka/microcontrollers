@@ -775,6 +775,7 @@ class _PinDialogState extends State<_PinDialog> {
                                     : widget.hw?.map.pin(x)?.adc == 2
                                     ? ' · ADC2'
                                     : ''}'
+                                '${widget.hw?.map.pin(x)?.note != null ? ' · ${widget.hw!.map.pin(x)!.note}' : ''}'
                                 '${widget.others.containsKey(x) ? ' — ${widget.others[x]}' : ''}',
                                 overflow: TextOverflow.ellipsis,
                                 style: widget.others.containsKey(x)

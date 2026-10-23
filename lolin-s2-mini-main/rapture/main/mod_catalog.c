@@ -1,4 +1,5 @@
 /* Module catalog for the app's editor (generated from mod_catalog.py rules; edit here). */
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "cJSON.h"
@@ -103,26 +104,50 @@ static const char CATALOG[] =
 /* attachments, protocols, time, smart functions, links: drv_catalog.json (embedded) */
 extern const char drv_catalog_start[] asm("_binary_drv_catalog_json_start");
 
-/* Sent as one ready string (cJSON raw): parsing ~40 KB into a tree of small
- * nodes would eat the S2's internal RAM. Built-in types have no "group":
- * the app puts pump_guard / inverter under "system", the rest under "logic". */
-cJSON *mod_catalog_json(void)
+/* The catalog stays in flash and goes to the app in slices ("mod_catalog"):
+ * one ~60 KB reply does not fit in RAM on boards without PSRAM (C3 / C6), and
+ * the app keeps it per firmware, so it is not resent after every edit.
+ * The text is "[built-in...]" + "[drivers...]" joined into one array.
+ * Built-in types have no "group": the app puts pump_guard / inverter under
+ * "system", the rest under "logic". */
+static size_t s_a, s_b;          /* built-in part without "]", driver part after "[" */
+static const char *s_d;
+
+static void parts(void)
 {
-    size_t a = strlen(CATALOG), b = strlen(drv_catalog_start);
-    char *txt = heap_caps_malloc(a + b + 4, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!txt) txt = malloc(a + b + 4);
-    if (!txt) return cJSON_CreateArray();
-    /* "[built-in...]" + "[drivers...]" -> "[built-in..., drivers...]" */
-    memcpy(txt, CATALOG, a);
-    while (a && txt[a - 1] != ']') a--;
+    if (s_d || s_a) return;
+    size_t a = strlen(CATALOG);
+    while (a && CATALOG[a - 1] != ']') a--;
     const char *d = strchr(drv_catalog_start, '[');
     if (a && d) {
-        txt[a - 1] = ',';
-        memcpy(txt + a, d + 1, strlen(d + 1) + 1);
+        s_a = a - 1;
+        s_d = d + 1;
+        s_b = strlen(s_d);
     } else {
-        memcpy(txt, CATALOG, strlen(CATALOG) + 1);
+        s_a = strlen(CATALOG);
     }
-    cJSON *raw = cJSON_CreateRaw(txt);
-    free(txt);
-    return raw;
+}
+
+size_t mod_catalog_size(void)
+{
+    parts();
+    return s_d ? s_a + 1 + s_b : s_a;
+}
+
+static char cat_at(size_t i)
+{
+    if (i < s_a) return CATALOG[i];
+    if (i == s_a) return ',';
+    return s_d[i - s_a - 1];
+}
+
+size_t mod_catalog_read(char *dst, size_t off, size_t n)
+{
+    size_t size = mod_catalog_size();
+    if (off >= size) return 0;
+    if (n > size - off) n = size - off;
+    /* never split a UTF-8 letter: the slice goes out as a JSON string */
+    while (n && off + n < size && ((uint8_t)cat_at(off + n) & 0xC0) == 0x80) n--;
+    for (size_t k = 0; k < n; k++) dst[k] = cat_at(off + k);
+    return n;
 }

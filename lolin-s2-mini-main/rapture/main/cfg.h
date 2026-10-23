@@ -43,11 +43,19 @@
 #include "cJSON.h"
 #include "mod.h"
 
+#include "soc/soc_caps.h"
+/* A preset change briefly holds two copies of cfg_t. S2/S3 keep them in PSRAM
+ * (~98 KB each); C3/C6 have no PSRAM, so their limits are smaller (~22 KB). */
+#if SOC_SPIRAM_SUPPORTED
 #define CFG_MAX_PINS    32
 #define CFG_MAX_SIGNALS 32
 #define CFG_MAX_BINDS   10      /* per signal */
+#else
+#define CFG_MAX_PINS    24
+#define CFG_MAX_SIGNALS 16
+#define CFG_MAX_BINDS   4
+#endif
 #define CFG_MAX_IMAGES  48
-#include "soc/soc_caps.h"
 /* WS2812 outputs (RMT TX channels: S2/S3 4, C3/C6 2; one stays for IR) */
 #define CFG_MAX_STRIPS  (SOC_RMT_TX_CANDIDATES_PER_GROUP > 3 ? 3 : SOC_RMT_TX_CANDIDATES_PER_GROUP)
 #define CFG_MAX_LEDC    SOC_LEDC_CHANNEL_NUM   /* PWM channels: pwm = 1, rgb = 3 (S2/S3 8, C3/C6 6) */

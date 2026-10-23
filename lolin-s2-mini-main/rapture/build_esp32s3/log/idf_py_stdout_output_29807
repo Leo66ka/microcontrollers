@@ -1,0 +1,26 @@
+Command: ninja size
+[0/1] cd /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3 && /opt/homebrew/bin/cmake -D "IDF_SIZE_TOOL=/Users/lev/.espressif/python_env/idf5.5_py3.12_env/bin/python;-m;esp_idf_size" -D MAP_FILE=/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/rapture.map -D OUTPUT_JSON= -P /Users/lev/esp/esp-idf-v5.5.6/tools/cmake/run_size_tool.cmake
+                            Memory Type Usage Summary                             
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Memory Type/Section ┃ Used [bytes] ┃ Used [%] ┃ Remain [bytes] ┃ Total [bytes] ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ Flash Code          │      1043514 │          │                │               │
+│    .text            │      1043514 │          │                │               │
+│ Flash Data          │       344504 │          │                │               │
+│    .rodata          │       344248 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│ DIRAM               │       156415 │    45.77 │         185345 │        341760 │
+│    .text            │        75127 │    21.98 │                │               │
+│    .bss             │        58384 │    17.08 │                │               │
+│    .data            │        22904 │      6.7 │                │               │
+│ IRAM                │        16384 │    100.0 │              0 │         16384 │
+│    .text            │        15356 │    93.73 │                │               │
+│    .vectors         │         1028 │     6.27 │                │               │
+│ RTC SLOW            │          532 │    12.99 │           3564 │          4096 │
+│    .rtc_noinit      │          500 │    12.21 │                │               │
+│    .force_slow      │           32 │     0.78 │                │               │
+│ RTC FAST            │          132 │     1.61 │           8060 │          8192 │
+│    .text            │          104 │     1.27 │                │               │
+│    .rtc_reserved    │           24 │     0.29 │                │               │
+│    .force_fast      │            4 │     0.05 │                │               │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘

@@ -601,7 +601,9 @@ class _ModuleDialogState extends State<ModuleDialog> {
       if (bp?.adc == 1) 'ADC1',
       if (bp?.adc == 2) 'ADC2',
       if (bp?.rtc == true) 'RTC',
-      if (g >= 1 && g <= 14) 'touch',
+      if (g >= 1 && g <= 14 && (ctx.hw?.role('touch').contains(g) ?? true))
+        'touch',
+      if (bp?.note != null) bp!.note!,
     ];
     return 'GPIO$g${tags.isEmpty ? '' : ' · ${tags.join(' ')}'}${ctx.usedGpios.containsKey(g) ? ' — ${ctx.usedGpios[g]}' : ''}';
   }

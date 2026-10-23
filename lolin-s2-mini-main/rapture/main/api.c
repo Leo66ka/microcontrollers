@@ -3,7 +3,8 @@
  * port and the WebSocket): {"id":1,"cmd":"...", ...} -> {"id":1,"ok":true,"data":...}
  *
  * Preset:   get_preset, set_preset {preset}, patch_preset {pins|signals|images|name...},
- *           get_hw (board pins, what each can do, limits, effect list)
+ *           get_hw (board pins, what each can do, limits, effect list, modules_ref)
+ *           mod_catalog {off, len} (module catalog text, in slices)
  * Signals:  set_signal {sig, value}
  * LEDs:     led {pin, fx|effect object, seg:[from,len], hold_ms}, led_pixels {pin, from, px:"rrggbb..", hold_ms},
  *           led_clear {pin}, led_frame {pin}
@@ -104,6 +105,7 @@ static cJSON *info_json(void)
     cJSON_AddNumberToObject(o, "free_heap", heap_caps_get_free_size(MALLOC_CAP_DEFAULT));
     cJSON_AddNumberToObject(o, "free_internal", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     cJSON_AddNumberToObject(o, "min_internal", heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(o, "max_block", heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT));
     cJSON *w = cJSON_AddObjectToObject(o, "wifi");
     cJSON_AddBoolToObject(w, "configured", s->net_count > 0);
     cJSON_AddStringToObject(w, "ssid", ni.cur_ssid);
@@ -171,7 +173,7 @@ static void bootloader_task(void *arg)
 /* ------------------------------------------------------------------ hardware facts */
 
 static bool r_any(int g) { return board_pin_exists(g) && !board_reserved_reason(g); }
-static bool r_in(int g) { return g == 0 || r_any(g); }
+static bool r_in(int g) { return (board_pin_exists(g) && g == board_boot_pin()) || r_any(g); }
 static bool r_out(int g)
 {
 #if CONFIG_IDF_TARGET_ESP32S2
@@ -242,7 +244,13 @@ static cJSON *hw_json(void)
     cJSON_AddNumberToObject(lim, "pwm_channels", CFG_MAX_LEDC);
     cJSON_AddNumberToObject(lim, "leds_per_strip", CFG_MAX_LEDS);
     cJSON_AddItemToObject(o, "effects", fx_list_json());
-    cJSON_AddItemToObject(o, "modules", mod_catalog_json());
+    /* the catalog itself comes in slices: cmd mod_catalog */
+    cJSON *mr = cJSON_AddObjectToObject(o, "modules_ref");
+    cJSON_AddNumberToObject(mr, "size", mod_catalog_size());
+    const uint8_t *sha = esp_app_get_description()->app_elf_sha256;
+    char id[17];
+    for (int i = 0; i < 8; i++) snprintf(id + 2 * i, 3, "%02x", sha[i]);
+    cJSON_AddStringToObject(mr, "id", id);
     return o;
 }
 
@@ -335,6 +343,23 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
         return cfg_parts_json();
     }
     if (!strcmp(cmd, "get_hw"))     return hw_json();
+    if (!strcmp(cmd, "mod_catalog")) {
+        uint32_t off = 0, len = 3072;
+        get_u32(req, "off", &off);
+        get_u32(req, "len", &len);
+        if (len < 256) len = 256;
+        if (len > 4096) len = 4096;
+        char *buf = malloc(len + 1);
+        if (!buf) { *err = "no memory"; return NULL; }
+        size_t n = mod_catalog_read(buf, off, len);
+        buf[n] = 0;
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddNumberToObject(o, "off", off);
+        cJSON_AddNumberToObject(o, "size", mod_catalog_size());
+        cJSON_AddStringToObject(o, "text", buf);
+        free(buf);
+        return o;
+    }
     if (!strcmp(cmd, "set_preset")) {
         const char *e = cfg_set_json(cJSON_GetObjectItem(req, "preset"), true);
         if (e) { *err = e; return NULL; }
@@ -648,7 +673,8 @@ char *api_handle(const char *request, const char *transport)
                 strcmp(cmd->valuestring, "net_live") &&
                 strcmp(cmd->valuestring, "screen_text") && strcmp(cmd->valuestring, "get_telegram") &&
                 strcmp(cmd->valuestring, "get_cloud") && strcmp(cmd->valuestring, "logs") &&
-                strcmp(cmd->valuestring, "sig_get") && strcmp(cmd->valuestring, "get_hw") && strcmp(cmd->valuestring, "get_preset")) {
+                strcmp(cmd->valuestring, "sig_get") && strcmp(cmd->valuestring, "get_hw") && strcmp(cmd->valuestring, "get_preset") &&
+                strcmp(cmd->valuestring, "mod_catalog")) {
                 ESP_LOGI(TAG, "[%s] %s -> %s", transport, cmd->valuestring, err ? err : "ok");
             }
             cJSON_AddBoolToObject(reply, "ok", err == NULL);

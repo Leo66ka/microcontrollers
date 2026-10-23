@@ -35,7 +35,7 @@ List<DropdownMenuItem<int>> pinItems(
         final caps = [
           if (info?.adc == 1) 'ADC1',
           if (info?.adc == 2) 'ADC2',
-          if (p == 0) 'кнопка BOOT',
+          if (info?.note != null) info!.note!,
         ].join(' ');
         return DropdownMenuItem(
           value: p,
@@ -230,6 +230,7 @@ class _PinsCardState extends State<PinsCard> {
                 message: [
                   if (used) uses.map((u) => u.label).join(', '),
                   if (p.reserved != null) 'не использовать: ${p.reserved}',
+                  if (p.note != null) p.note!,
                   if (p.rtc) 'RTC (ULP, удержание при перезагрузке)',
                   if (p.adc == 1) 'АЦП1',
                   if (p.adc == 2) 'АЦП2 (мешает Wi-Fi)',
@@ -253,7 +254,7 @@ class _PinsCardState extends State<PinsCard> {
                       Text(
                         used
                             ? uses.map((u) => u.label).join(', ')
-                            : p.reserved ?? 'свободен',
+                            : p.reserved ?? p.note ?? 'свободен',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: t.textTheme.bodySmall?.copyWith(

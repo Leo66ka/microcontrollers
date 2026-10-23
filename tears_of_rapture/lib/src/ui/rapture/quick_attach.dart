@@ -456,6 +456,7 @@ class _GpioPickState extends State<_GpioPick> {
                           : widget.hw?.map.pin(g)?.adc == 1
                           ? ' · ADC1'
                           : ''}'
+                      '${widget.hw?.map.pin(g)?.note != null ? ' · ${widget.hw!.map.pin(g)!.note}' : ''}'
                       '${widget.used.containsKey(g) ? ' — ${widget.used[g]}' : ''}',
                       overflow: TextOverflow.ellipsis,
                       style: widget.used.containsKey(g)

@@ -1,0 +1,22 @@
+Command: ninja size
+[0/1] cd /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32c6 && /opt/homebrew/bin/cmake -D "IDF_SIZE_TOOL=/Users/lev/.espressif/python_env/idf5.5_py3.12_env/bin/python;-m;esp_idf_size" -D MAP_FILE=/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32c6/rapture.map -D OUTPUT_JSON= -P /Users/lev/esp/esp-idf-v5.5.6/tools/cmake/run_size_tool.cmake
+                            Memory Type Usage Summary                             
+┏━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
+┃ Memory Type/Section ┃ Used [bytes] ┃ Used [%] ┃ Remain [bytes] ┃ Total [bytes] ┃
+┡━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
+│ Flash Code          │      1371000 │          │                │               │
+│    .text            │      1026996 │          │                │               │
+│    .rodata          │       343496 │          │                │               │
+│    .appdesc         │          256 │          │                │               │
+│    .init_array      │          252 │          │                │               │
+│ DIRAM               │       165748 │    36.66 │         286364 │        452112 │
+│    .text            │        95584 │    21.14 │                │               │
+│    .bss             │        54472 │    12.05 │                │               │
+│    .data            │        15692 │     3.47 │                │               │
+│ LP SRAM             │          620 │     3.78 │          15764 │         16384 │
+│    .rtc_noinit      │          496 │     3.03 │                │               │
+│    .text            │           64 │     0.39 │                │               │
+│    .force_slow      │           32 │      0.2 │                │               │
+│    .rtc_reserved    │           24 │     0.15 │                │               │
+│    .force_fast      │            4 │     0.02 │                │               │
+└─────────────────────┴──────────────┴──────────┴────────────────┴───────────────┘

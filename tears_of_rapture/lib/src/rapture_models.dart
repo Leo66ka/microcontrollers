@@ -147,7 +147,8 @@ class LedFrame {
 
 /// Board facts for the editor (get_hw): pins, what each can do, limits, effects.
 class RaptureHw {
-  RaptureHw.fromJson(Map<String, dynamic> j)
+  /// [catalog]: module types fetched separately (firmware with "modules_ref").
+  RaptureHw.fromJson(Map<String, dynamic> j, {List<ModType>? catalog})
     : map = PinMap.fromJson(j),
       limits = (j['limits'] as Map? ?? const {}).cast<String, dynamic>(),
       effects = [
@@ -159,10 +160,12 @@ class RaptureHw {
               value: e['value'] == true,
             ),
       ],
-      modules = [
-        for (final m in (j['modules'] as List? ?? const []))
-          if (m is Map) ModType.fromJson(m.cast<String, dynamic>()),
-      ];
+      modules =
+          catalog ??
+          [
+            for (final m in (j['modules'] as List? ?? const []))
+              if (m is Map) ModType.fromJson(m.cast<String, dynamic>()),
+          ];
 
   final PinMap map;
   final Map<String, dynamic> limits;

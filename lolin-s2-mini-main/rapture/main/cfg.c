@@ -330,7 +330,7 @@ static const char *parse_pins(cJSON *arr, cfg_t *c)
             int g = p->gpio[k];
             const char *who = p->label[0] ? p->label : pin_type_str(p->type);
             if (!board_pin_exists(g)) FAIL("%s: GPIO%d is not on the board", who, g);
-            bool input_only_ok = p->type == PIN_IN && g == 0;   /* BOOT button as an input */
+            bool input_only_ok = p->type == PIN_IN && g == board_boot_pin();   /* BOOT button as an input */
             if (board_reserved_reason(g) && !input_only_ok) FAIL("%s: GPIO%d is reserved (%s)", who, g, board_reserved_reason(g));
             if (pin_index_in(c, g) >= 0) FAIL("GPIO%d used twice (%s)", g, who);
             for (int m = 0; m < k; m++) if (p->gpio[m] == g) FAIL("%s: GPIO%d twice", who, g);
@@ -557,18 +557,16 @@ static const char *parse(cJSON *j, cfg_t *c)
 static cJSON *default_preset(void)
 {
 #if CONFIG_IDF_TARGET_ESP32C3
-    /* C3 Super Mini: blue LED on GPIO8, lit at low; screen SDA 6 / SCL 7 */
+    /* C3 Super Mini: blue LED on GPIO8, lit at low; no screen (add it in the app) */
     const char *js =
         "{\"name\":\"Пусто\",\"pins\":["
-        "{\"type\":\"i2c\",\"gpio\":[6,7],\"label\":\"Экран\",\"device\":\"ssd1306\",\"addr\":60},"
         "{\"type\":\"out\",\"gpio\":8,\"label\":\"Светодиод на плате\",\"active_low\":true}],"
         "\"signals\":[{\"id\":\"led\",\"name\":\"Светодиод\",\"icon\":\"lightbulb\",\"kind\":\"bool\","
         "\"src\":{\"type\":\"manual\"},\"bind\":[{\"pin\":8}]}]}";
 #elif CONFIG_IDF_TARGET_ESP32C6
-    /* C6 Super Mini: WS2812 on GPIO8; screen SDA 6 / SCL 7 */
+    /* C6 Super Mini: WS2812 on GPIO8; no screen (add it in the app) */
     const char *js =
         "{\"name\":\"Пусто\",\"pins\":["
-        "{\"type\":\"i2c\",\"gpio\":[6,7],\"label\":\"Экран\",\"device\":\"ssd1306\",\"addr\":60},"
         "{\"type\":\"ws2812\",\"gpio\":8,\"label\":\"RGB на плате\",\"count\":1,\"brightness\":30}],"
         "\"signals\":[{\"id\":\"led\",\"name\":\"Светодиод\",\"icon\":\"lightbulb\",\"kind\":\"bool\","
         "\"src\":{\"type\":\"manual\"},\"bind\":[{\"pin\":8,\"fx\":{\"fx\":\"solid\",\"color\":\"#00a0ff\"}}]}]}";
