@@ -1,5 +1,8 @@
 /* Module catalog for the app's editor (generated from mod_catalog.py rules; edit here). */
+#include <stdlib.h>
+#include <string.h>
 #include "cJSON.h"
+#include "esp_heap_caps.h"
 #include "mod.h"
 
 static const char CATALOG[] =
@@ -97,4 +100,29 @@ static const char CATALOG[] =
     "ame\":\"temp\",\"label\":\"Температура, °C\",\"value\":true}],\"actions\":[{\"name\":\"sim\",\"label\":\"Значения симу"
     "лятора\"}]}]";
 
-cJSON *mod_catalog_json(void) { return cJSON_Parse(CATALOG); }
+/* attachments, protocols, time, smart functions, links: drv_catalog.json (embedded) */
+extern const char drv_catalog_start[] asm("_binary_drv_catalog_json_start");
+
+/* Sent as one ready string (cJSON raw): parsing ~40 KB into a tree of small
+ * nodes would eat the S2's internal RAM. Built-in types have no "group":
+ * the app puts pump_guard / inverter under "system", the rest under "logic". */
+cJSON *mod_catalog_json(void)
+{
+    size_t a = strlen(CATALOG), b = strlen(drv_catalog_start);
+    char *txt = heap_caps_malloc(a + b + 4, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!txt) txt = malloc(a + b + 4);
+    if (!txt) return cJSON_CreateArray();
+    /* "[built-in...]" + "[drivers...]" -> "[built-in..., drivers...]" */
+    memcpy(txt, CATALOG, a);
+    while (a && txt[a - 1] != ']') a--;
+    const char *d = strchr(drv_catalog_start, '[');
+    if (a && d) {
+        txt[a - 1] = ',';
+        memcpy(txt + a, d + 1, strlen(d + 1) + 1);
+    } else {
+        memcpy(txt, CATALOG, strlen(CATALOG) + 1);
+    }
+    cJSON *raw = cJSON_CreateRaw(txt);
+    free(txt);
+    return raw;
+}

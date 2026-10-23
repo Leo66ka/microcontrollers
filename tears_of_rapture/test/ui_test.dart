@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tears_of_rapture/src/device.dart';
+import 'package:tears_of_rapture/src/link/link.dart';
 import 'package:tears_of_rapture/src/models.dart';
 import 'package:tears_of_rapture/src/programs/library.dart';
 import 'package:tears_of_rapture/src/programs/toolchain.dart';
@@ -117,6 +119,7 @@ Future<void> _pump(WidgetTester tester, Widget w, Size size) async {
 }
 
 void main() {
+  linkButtonsTests();
   for (final size in [const Size(1400, 1000), const Size(390, 844)]) {
     for (final variant in {
       'running': _status(),
@@ -181,6 +184,46 @@ void main() {
       expect(find.text('Pump 4b59a2'), findsWidgets);
       await tester.pumpWidget(const SizedBox());
       reg.dispose();
+      tester.view.reset();
+    });
+  }
+}
+
+/// A link that is always open (for layout tests).
+class _OpenLink implements ControllerLink {
+  _OpenLink(this.kind);
+  @override
+  final LinkKind kind;
+  @override
+  String get address => 'test';
+  @override
+  bool get isOpen => true;
+  @override
+  Future<dynamic> request(
+    String cmd, {
+    Map<String, dynamic> args = const {},
+    Duration timeout = const Duration(seconds: 3),
+  }) => Completer<dynamic>().future; // never answers
+  @override
+  Future<void> close() async {}
+}
+
+void linkButtonsTests() {
+  for (final w in [360.0, 390.0, 1400.0]) {
+    testWidgets('header with USB, Wi-Fi and internet at ${w.toInt()}px', (
+      tester,
+    ) async {
+      final d = _device(_status())
+        ..attachWifi(_OpenLink(LinkKind.wifi))
+        ..attachCloud(_OpenLink(LinkKind.cloud));
+      await _pump(tester, DeviceView(device: d), Size(w, 844));
+      expect(find.text('Интернет'), findsOneWidget);
+      // the name keeps its width (no one-letter column)
+      final name = tester.getSize(find.text('Pump 4b59a2').first);
+      expect(name.width, greaterThan(80));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5)); // time sync timers
+      d.dispose();
       tester.view.reset();
     });
   }

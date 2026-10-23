@@ -5,6 +5,7 @@
 #include <time.h>
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -12,12 +13,13 @@
 #include "cfg.h"
 #include "clock.h"
 #include "mod.h"
+#include "mod_drv.h"
 #include "mod_impl.h"
 #include "sig.h"
 
 static const char *TAG = "mod";
 
-static const char *const TYPE_STR[MOD_TYPES] = {"channel", "shedding", "button", "logic", "delay", "pump_guard", "inverter"};
+static const char *const TYPE_STR[MOD_TYPES] = {"channel", "shedding", "button", "logic", "delay", "pump_guard", "inverter", "driver"};
 
 /* outputs of each type: name, value (number) or bool */
 typedef struct { const char *name; bool value; } out_t;
@@ -26,35 +28,56 @@ static const out_t OUT_SHED[] = {{"level", 1}, {"low", 0}, {"high", 0}, {"value"
 static const out_t OUT_BUTTON[] = {{"pressed", 0}, {"presses", 1}, {NULL, 0}};
 static const out_t OUT_LOGIC[] = {{"out", 0}, {NULL, 0}};
 static const out_t OUT_DELAY[] = {{"out", 0}, {NULL, 0}};
-static const out_t *const OUTS[MOD_TYPES] = {OUT_CHANNEL, OUT_SHED, OUT_BUTTON, OUT_LOGIC, OUT_DELAY, NULL, NULL};
+static const out_t *const OUTS[MOD_TYPES] = {OUT_CHANNEL, OUT_SHED, OUT_BUTTON, OUT_LOGIC, OUT_DELAY, NULL, NULL, NULL};
 
 const char *mod_type_str(mod_type_t t) { return t < MOD_TYPES ? TYPE_STR[t] : "?"; }
 
-int mod_type_parse(const char *s)
+const char *mod_type_name(const mod_cfg_t *m)
 {
-    for (int i = 0; s && i < MOD_TYPES; i++) if (!strcmp(s, TYPE_STR[i])) return i;
-    return -1;
+    return m->type == MOD_DRV && m->drv ? m->drv->type : mod_type_str(m->type);
 }
 
-int mod_out_index(mod_type_t t, const char *name)
+int mod_type_parse(const char *s)
 {
+    for (int i = 0; s && i < MOD_DRV; i++) if (!strcmp(s, TYPE_STR[i])) return i;
+    return s && mod_drv_find(s) ? MOD_DRV : -1;
+}
+
+static int drv_nouts(const mod_drv_t *d)
+{
+    int n = 0;
+    while (d && d->outs && d->outs[n].name) n++;
+    return n;
+}
+
+int mod_out_index(const mod_cfg_t *m, const char *name)
+{
+    mod_type_t t = m->type;
     if (t == MOD_PUMP) return pump_mod_out_index(name);
     if (t == MOD_INVERTER) return inv_mod_out_index(name);
+    if (t == MOD_DRV) {
+        for (int i = 0; i < drv_nouts(m->drv); i++) if (!strcmp(m->drv->outs[i].name, name)) return i;
+        return -1;
+    }
     for (int i = 0; t < MOD_TYPES && OUTS[t] && OUTS[t][i].name; i++) if (!strcmp(OUTS[t][i].name, name)) return i;
     return -1;
 }
 
-bool mod_out_is_value(mod_type_t t, int out)
+bool mod_out_is_value(const mod_cfg_t *m, int out)
 {
+    mod_type_t t = m->type;
     if (t == MOD_PUMP) return pump_mod_out_is_value(out);
     if (t == MOD_INVERTER) return inv_mod_out_is_value(out);
+    if (t == MOD_DRV) return out >= 0 && out < drv_nouts(m->drv) && m->drv->outs[out].value;
     return t < MOD_TYPES && OUTS[t] && out >= 0 && OUTS[t][out].value;
 }
 
-static const char *out_name(mod_type_t t, int i)
+static const char *out_name(const mod_cfg_t *m, int i)
 {
+    mod_type_t t = m->type;
     if (t == MOD_PUMP) return pump_mod_out_name(i);
     if (t == MOD_INVERTER) return inv_mod_out_name(i);
+    if (t == MOD_DRV) return i < drv_nouts(m->drv) ? m->drv->outs[i].name : NULL;
     return OUTS[t] && OUTS[t][i].name ? OUTS[t][i].name : NULL;
 }
 
@@ -94,6 +117,14 @@ static int hhmm(const char *s)
 }
 
 static char s_err[160];
+
+/* name / icon from the parameters after a live change */
+static void jstr_name(mod_cfg_t *m)
+{
+    cJSON *n = cJSON_GetObjectItem(m->p, "name"), *ic = cJSON_GetObjectItem(m->p, "icon");
+    if (cJSON_IsString(n)) snprintf(m->name, sizeof(m->name), "%s", n->valuestring);
+    if (cJSON_IsString(ic)) snprintf(m->icon, sizeof(m->icon), "%s", ic->valuestring);
+}
 #define FAIL(...) do { snprintf(s_err, sizeof(s_err), __VA_ARGS__); return s_err; } while (0)
 
 /* ------------------------------------------------------------------ checks */
@@ -102,6 +133,15 @@ const char *mod_check(const cfg_t *c, int index)
 {
     const mod_cfg_t *m = &c->mods[index];
     const char *n = m->name[0] ? m->name : m->id;
+    /* one UART, one user: two modules on the same port would garble each other */
+    cJSON *u = cJSON_GetObjectItem(m->p, "uart");
+    if (cJSON_IsNumber(u) && u->valuedouble > 0) {
+        for (int k = 0; k < index; k++) {
+            cJSON *u2 = cJSON_GetObjectItem(c->mods[k].p, "uart");
+            if (cJSON_IsNumber(u2) && u2->valuedouble == u->valuedouble)
+                FAIL("%s: this UART is already used by %s", n, c->mods[k].name[0] ? c->mods[k].name : c->mods[k].id);
+        }
+    }
     switch (m->type) {
     case MOD_CHANNEL: {
         const char *pr = pstr(m, "priority", "low");
@@ -161,6 +201,12 @@ const char *mod_check(const cfg_t *c, int index)
         break;
     case MOD_PUMP: return pump_mod_check(c, m);
     case MOD_INVERTER: return inv_mod_check(c, m);
+    case MOD_DRV: {
+        if (!m->drv) FAIL("unknown module type");
+        const char *e = m->drv->check ? m->drv->check(c, m) : NULL;
+        if (e) FAIL("%s: %s", n, e);
+        break;
+    }
     default: FAIL("unknown module type");
     }
     return NULL;
@@ -169,6 +215,7 @@ const char *mod_check(const cfg_t *c, int index)
 int mod_owned_gpios(const mod_cfg_t *m, int *out, int max)
 {
     if (m->type == MOD_PUMP) return pump_mod_gpios(m, out, max);
+    if (m->type == MOD_DRV && m->drv && m->drv->gpios) return m->drv->gpios(m, out, max);
     return 0;
 }
 
@@ -199,6 +246,131 @@ static RTC_NOINIT_ATTR rtc_timers_t s_rtc;
 static SemaphoreHandle_t s_lock;
 static const cfg_t *s_cfg;
 static rt_t s_rt[MOD_MAX];
+/* drivers: their state and why they could not start */
+static void *s_st[MOD_MAX];
+EXT_RAM_BSS_ATTR static char s_derr[MOD_MAX][120];
+
+/* ------------------------------------------------------------------ driver state in NVS
+ * {"<module id>": {"t": "<type>", ...what the driver saved}}. Restored when a
+ * module with the same id and type starts again (reboot, power cut, preset change). */
+static cJSON *s_saved;         /* last saved / loaded */
+static char *s_saved_txt;
+static uint32_t s_saved_fast;  /* hash of the keys that do not start with "_" */
+static int64_t s_fast_dirty_us, s_last_save_us;
+static uint32_t s_state_ms;
+
+static uint32_t fnv(uint32_t h, const char *s)
+{
+    while (*s) { h ^= (uint8_t)*s++; h *= 16777619u; }
+    return h;
+}
+
+/* hash of the "fast" keys of every module (not "_..." ones) */
+static uint32_t fast_hash(cJSON *all)
+{
+    uint32_t h = 2166136261u;
+    cJSON *m, *k;
+    cJSON_ArrayForEach(m, all) {
+        h = fnv(h, m->string);
+        cJSON_ArrayForEach(k, m) {
+            if (k->string[0] == '_') continue;
+            char *v = cJSON_PrintUnformatted(k);
+            h = fnv(fnv(h, k->string), v ? v : "");
+            free(v);
+        }
+    }
+    return h;
+}
+
+static cJSON *state_collect(void)
+{
+    cJSON *all = cJSON_CreateObject();
+    for (int i = 0; s_cfg && i < s_cfg->nmods; i++) {
+        const mod_cfg_t *m = &s_cfg->mods[i];
+        if (m->type != MOD_DRV || !s_st[i] || !m->drv->save) continue;
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "t", m->drv->type);
+        m->drv->save(s_st[i], o);
+        cJSON_AddItemToObject(all, m->id, o);
+    }
+    /* modules that are not running now keep their last state (a preset may bring them back) */
+    cJSON *old;
+    cJSON_ArrayForEach(old, s_saved) {
+        if (!cJSON_GetObjectItem(all, old->string) && cJSON_GetArraySize(all) < 40)
+            cJSON_AddItemToObject(all, old->string, cJSON_Duplicate(old, true));
+    }
+    return all;
+}
+
+static void state_write(cJSON *all, const char *txt)
+{
+    nvs_handle_t h;
+    if (nvs_open("tor", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_blob(h, "rstate", txt, strlen(txt) + 1);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    cJSON_Delete(s_saved);
+    s_saved = all;
+    free(s_saved_txt);
+    s_saved_txt = strdup(txt);
+    s_saved_fast = fast_hash(all);
+    s_last_save_us = esp_timer_get_time();
+    s_fast_dirty_us = 0;
+}
+
+/* force: save now if anything changed (before a restart / preset change) */
+static void state_check(bool force)
+{
+    cJSON *all = state_collect();
+    char *txt = cJSON_PrintUnformatted(all);
+    if (!txt || (s_saved_txt && !strcmp(txt, s_saved_txt))) { free(txt); cJSON_Delete(all); s_fast_dirty_us = 0; return; }
+    int64_t now = esp_timer_get_time();
+    bool fast = fast_hash(all) != s_saved_fast;
+    if (fast && !s_fast_dirty_us) s_fast_dirty_us = now;
+    if (force || (fast && now - s_fast_dirty_us >= 2000000) || now - s_last_save_us >= 120000000) {
+        state_write(all, txt);
+    } else {
+        cJSON_Delete(all);
+    }
+    free(txt);
+}
+
+static void state_load(void)
+{
+    nvs_handle_t h;
+    size_t len = 0;
+    if (nvs_open("tor", NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_get_blob(h, "rstate", NULL, &len) == ESP_OK && len > 1 && len < 16384) {
+        char *txt = malloc(len);
+        if (txt && nvs_get_blob(h, "rstate", txt, &len) == ESP_OK) {
+            txt[len - 1] = 0;
+            s_saved = cJSON_Parse(txt);
+            s_saved_txt = txt;
+            txt = NULL;
+            if (s_saved) s_saved_fast = fast_hash(s_saved);
+        }
+        free(txt);
+    }
+    nvs_close(h);
+}
+
+static void state_restore(int i)
+{
+    const mod_cfg_t *m = &s_cfg->mods[i];
+    cJSON *o = cJSON_GetObjectItem(s_saved, m->id);
+    cJSON *t = cJSON_GetObjectItem(o, "t");
+    if (s_st[i] && m->drv->restore && cJSON_IsString(t) && !strcmp(t->valuestring, m->drv->type)) m->drv->restore(s_st[i], o);
+}
+
+/* reboot / OTA: the last seconds of state go to NVS too */
+static void state_on_shutdown(void)
+{
+    if (s_lock && xSemaphoreTake(s_lock, pdMS_TO_TICKS(200)) == pdTRUE) {
+        state_check(true);
+        xSemaphoreGive(s_lock);
+    }
+}
 static int64_t s_dirty_us;
 
 static uint32_t *timer_of(int i)
@@ -264,6 +436,8 @@ static void save_channels(void)
 void mod_init(void)
 {
     s_lock = xSemaphoreCreateMutex();
+    state_load();
+    esp_register_shutdown_handler(state_on_shutdown);
     if (s_rtc.magic != RTC_MAGIC) {
         memset(&s_rtc, 0, sizeof(s_rtc));
         s_rtc.magic = RTC_MAGIC;
@@ -275,6 +449,12 @@ void mod_init(void)
 void mod_pause(void)
 {
     xSemaphoreTake(s_lock, portMAX_DELAY);
+    state_check(true);   /* the next preset restores what the modules had */
+    for (int i = 0; s_cfg && i < s_cfg->nmods; i++) {   /* drivers let go of their hardware */
+        const mod_cfg_t *m = &s_cfg->mods[i];
+        if (m->type == MOD_DRV && m->drv && s_st[i] && m->drv->stop) m->drv->stop(s_st[i]);
+        s_st[i] = NULL;
+    }
     if (s_dirty_us) {
         s_dirty_us = 0;
         save_channels();
@@ -307,6 +487,16 @@ void mod_apply(const cfg_t *c)
     load_channels();
     pump_mod_apply(c, pump);
     inv_mod_apply(c, inv);
+    for (int i = 0; i < c->nmods; i++) {
+        const mod_cfg_t *m = &c->mods[i];
+        s_st[i] = NULL;
+        s_derr[i][0] = 0;
+        if (m->type != MOD_DRV || !m->drv || !m->drv->start) continue;
+        s_st[i] = m->drv->start(c, m, s_derr[i], sizeof(s_derr[i]));
+        if (!s_st[i] && !s_derr[i][0]) snprintf(s_derr[i], sizeof(s_derr[i]), "не запустился");
+        if (!s_st[i]) ESP_LOGW(TAG, "%s: %s", m->id, s_derr[i]);
+        else state_restore(i);
+    }
     xSemaphoreGive(s_lock);
 }
 
@@ -441,16 +631,46 @@ void mod_tick(uint32_t dt)
                 }
                 break;
             }
+            case MOD_DRV:
+                if (s_st[i] && m->drv->tick) m->drv->tick(s_st[i], dt);
+                break;
             default: break;
             }
         }
         pump_mod_tick(dt);
         inv_mod_tick(dt);
+        if ((s_state_ms += dt) >= 1000) {
+            s_state_ms = 0;
+            state_check(false);
+        }
         if (s_dirty_us && esp_timer_get_time() - s_dirty_us > 3000000) {
             s_dirty_us = 0;
             save_channels();
         }
     }
+    xSemaphoreGive(s_lock);
+}
+
+/* cfg.c changed the parameters of module i (same id and type): only this
+ * module restarts, with its state; everything else keeps running */
+void mod_replace(int i, cJSON *params)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    mod_cfg_t *m = (mod_cfg_t *)&s_cfg->mods[i];
+    state_check(true);
+    if (m->type == MOD_DRV && m->drv && s_st[i] && m->drv->stop) m->drv->stop(s_st[i]);
+    s_st[i] = NULL;
+    cJSON_Delete(m->p);
+    m->p = params;
+    jstr_name(m);
+    if (m->type == MOD_DRV && m->drv && m->drv->start) {
+        s_derr[i][0] = 0;
+        s_st[i] = m->drv->start(s_cfg, m, s_derr[i], sizeof(s_derr[i]));
+        if (!s_st[i] && !s_derr[i][0]) snprintf(s_derr[i], sizeof(s_derr[i]), "не запустился");
+        if (s_st[i]) state_restore(i);
+    }
+    /* built-in types read their parameters every tick: nothing else to do */
+    ESP_LOGI(TAG, "%s: settings changed (only this module restarted)", m->id);
     xSemaphoreGive(s_lock);
 }
 
@@ -482,13 +702,14 @@ float mod_out(int i, int out)
     case MOD_DELAY: return r->out;
     case MOD_PUMP: return pump_mod_out(out);
     case MOD_INVERTER: return inv_mod_out(out);
+    case MOD_DRV: return s_st[i] && c->mods[i].drv->out ? c->mods[i].drv->out(s_st[i], out) : 0;
     default: return 0;
     }
 }
 
 /* ------------------------------------------------------------------ commands */
 
-const char *mod_cmd(const char *id, const char *action, cJSON *args)
+const char *mod_cmd(const char *id, const char *action, cJSON *args, cJSON **reply)
 {
     const char *err = NULL;
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -527,6 +748,11 @@ const char *mod_cmd(const char *id, const char *action, cJSON *args)
             if (!strcmp(action, "press")) button_action(i);
             else err = "button: press";
             break;
+        case MOD_DRV:
+            if (!s_st[i]) err = s_derr[i][0] ? s_derr[i] : "module is not running";
+            else if (!m->drv->cmd) err = "this module has no actions";
+            else err = m->drv->cmd(s_st[i], action, args, reply);
+            break;
         default: err = "this module has no actions";
         }
         if (!err) s_dirty_us = esp_timer_get_time();
@@ -543,19 +769,26 @@ cJSON *mod_status_json(void)
         const mod_cfg_t *m = &s_cfg->mods[i];
         cJSON *o = cJSON_CreateObject();
         cJSON_AddStringToObject(o, "id", m->id);
-        cJSON_AddStringToObject(o, "type", mod_type_str(m->type));
+        cJSON_AddStringToObject(o, "type", mod_type_name(m));
         cJSON_AddStringToObject(o, "name", m->name);
         cJSON_AddStringToObject(o, "icon", m->icon);
         cJSON *outs = cJSON_AddObjectToObject(o, "outs");
         for (int k = 0; k < MOD_MAX_OUTS; k++) {
-            const char *n = out_name(m->type, k);
+            const char *n = out_name(m, k);
             if (!n) break;
             float v = mod_out(i, k);
-            if (mod_out_is_value(m->type, k)) cJSON_AddNumberToObject(outs, n, round((double)v * 100) / 100);
+            if (mod_out_is_value(m, k)) cJSON_AddNumberToObject(outs, n, round((double)v * 100) / 100);
             else cJSON_AddBoolToObject(outs, n, v != 0);
         }
         if (m->type == MOD_PUMP) cJSON_AddItemToObject(o, "info", pump_mod_info_json());
         if (m->type == MOD_INVERTER) cJSON_AddItemToObject(o, "info", inv_mod_info_json());
+        if (m->type == MOD_DRV) {
+            if (s_derr[i][0]) cJSON_AddStringToObject(o, "error", s_derr[i]);
+            if (s_st[i] && m->drv->info) {
+                cJSON *inf = cJSON_AddObjectToObject(o, "info");
+                m->drv->info(s_st[i], inf);
+            }
+        }
         cJSON_AddItemToArray(a, o);
     }
     xSemaphoreGive(s_lock);

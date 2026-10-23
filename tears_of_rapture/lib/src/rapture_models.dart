@@ -64,16 +64,51 @@ class RaptureStatus {
         for (final p in (j['pins'] as List? ?? const []))
           if (p is Map) RPinState.fromJson(p.cast<String, dynamic>()),
       ],
+      modules = [
+        for (final m in (j['modules'] as List? ?? const []))
+          if (m is Map) RModule.fromJson(m.cast<String, dynamic>()),
+      ],
       time = _i(j['time']),
       usb = _i(j['usb']),
       screenOn = j['screen_on'] == true,
-      uptimeMs = _i(j['main_uptime_ms']);
+      uptimeMs = _i(j['main_uptime_ms']),
+      rev = j['rev'] is Map
+          ? '${(j['rev'] as Map)['boot']}/${(j['rev'] as Map)['cfg']}/${(j['rev'] as Map)['set']}'
+          : '',
+      revCfg = j['rev'] is Map
+          ? '${(j['rev'] as Map)['boot']}/${(j['rev'] as Map)['cfg']}'
+          : '',
+      parts = _parts(j['rev'] is Map ? (j['rev'] as Map)['parts'] : null);
+
+  /// `{"pins": hash, ..., "module:ID": hash}` (empty on older firmware)
+  static Map<String, String> _parts(dynamic p) {
+    if (p is! Map) return const {};
+    final out = <String, String>{};
+    for (final e in p.entries) {
+      if (e.key == 'module' && e.value is Map) {
+        for (final m in (e.value as Map).entries) {
+          out['module:${m.key}'] = '${m.value}';
+        }
+      } else {
+        out['${e.key}'] = '${e.value}';
+      }
+    }
+    return out;
+  }
 
   final String preset;
   final List<RSignal> signals;
   final List<RPinState> pins;
+  final List<RModule> modules;
   final int time, usb, uptimeMs;
   final bool screenOn;
+
+  /// Change counters "boot/cfg/set" (empty on older firmware): when they move,
+  /// another app or the board changed the preset or the settings.
+  final String rev, revCfg;
+
+  /// Content hash of every part of the preset: only changed parts are fetched.
+  final Map<String, String> parts;
 
   int get onCount => signals.where((s) => !s.isValue && s.on).length;
 
@@ -123,11 +158,20 @@ class RaptureHw {
               matrix: e['matrix'] == true,
               value: e['value'] == true,
             ),
+      ],
+      modules = [
+        for (final m in (j['modules'] as List? ?? const []))
+          if (m is Map) ModType.fromJson(m.cast<String, dynamic>()),
       ];
 
   final PinMap map;
   final Map<String, dynamic> limits;
   final List<({String fx, bool matrix, bool value})> effects;
+
+  /// Module types this board can run (empty on older firmware).
+  final List<ModType> modules;
+  ModType? modType(String type) =>
+      modules.where((m) => m.type == type).firstOrNull;
 
   List<int> role(String type) => map.role(type);
 }
@@ -141,8 +185,8 @@ const pinTypes = <String, String>{
   'rgb': 'RGB-светодиод (3 пина)',
   'adc': 'Аналоговый вход (напряжение)',
   'ws2812': 'Адресная лента / матрица WS2812B',
-  'i2c': 'Экран I²C (SDA + SCL)',
-  'uart': 'UART (TX + RX)',
+  'i2c': 'Шина I²C (экран, датчики)',
+  'uart': 'UART (TX + RX, RTS/CTS, RS-485)',
 };
 
 int pinTypeGpios(String type) => switch (type) {
@@ -197,4 +241,112 @@ const opNames = <String, String>{
   'gt': 'больше порога',
   'lt': 'меньше порога',
   'scale': 'умножить на',
+};
+
+// ------------------------------------------------------------------ modules
+
+/// Live state of one module (status "modules").
+class RModule {
+  RModule.fromJson(Map<String, dynamic> j)
+    : id = _s(j['id']),
+      type = _s(j['type']),
+      name = _s(j['name']),
+      icon = _s(j['icon']),
+      error = _s(j['error']),
+      outs = (j['outs'] as Map? ?? const {}).cast<String, dynamic>(),
+      info = (j['info'] as Map? ?? const {}).cast<String, dynamic>();
+
+  final String id, type, name, icon, error;
+  final Map<String, dynamic> outs;
+  final Map<String, dynamic> info;
+
+  /// The module's own complaint (driver could not start, sensor missing...).
+  String get problem => error.isNotEmpty ? error : _s(info['error']);
+}
+
+/// One parameter of a module type, as the board describes it (get_hw "modules").
+class ModParam {
+  ModParam.fromJson(Map<String, dynamic> j)
+    : key = _s(j['key']),
+      label = _s(j['label']),
+      kind = _s(j['kind']),
+      def = j['default'],
+      unit = _s(j['unit']),
+      help = _s(j['help']),
+      filter = _s(j['filter']),
+      role = _s(j['role']),
+      options = [
+        for (final o in (j['options'] as List? ?? const []))
+          if (o is List && o.length >= 2) (value: o[0], label: '${o[1]}'),
+      ];
+
+  final String key, label, kind, unit, help, filter, role;
+  final dynamic def;
+  final List<({dynamic value, String label})> options;
+}
+
+class ModOut {
+  ModOut.fromJson(Map<String, dynamic> j)
+    : name = _s(j['name']),
+      label = _s(j['label']),
+      value = j['value'] == true;
+  final String name, label;
+  final bool value; // number (true) or on/off
+}
+
+class ModAction {
+  ModAction.fromJson(Map<String, dynamic> j)
+    : name = _s(j['name']),
+      label = _s(j['label']),
+      args = [
+        for (final a in (j['args'] as List? ?? const []))
+          if (a is Map) ModParam.fromJson(a.cast<String, dynamic>()),
+      ];
+  final String name, label;
+  final List<ModParam> args;
+}
+
+/// A module type the board can run: attachment, protocol, time, logic, link.
+class ModType {
+  ModType.fromJson(Map<String, dynamic> j)
+    : type = _s(j['type']),
+      name = _s(j['name']),
+      icon = _s(j['icon']),
+      group = j['group'] is String
+          ? j['group'] as String
+          : (j['type'] == 'pump_guard' || j['type'] == 'inverter'
+                ? 'system'
+                : 'logic'),
+      desc = _s(j['desc']),
+      wiring = _s(j['wiring']),
+      params = [
+        for (final p in (j['params'] as List? ?? const []))
+          if (p is Map) ModParam.fromJson(p.cast<String, dynamic>()),
+      ],
+      outs = [
+        for (final o in (j['outs'] as List? ?? const []))
+          if (o is Map) ModOut.fromJson(o.cast<String, dynamic>()),
+      ],
+      actions = [
+        for (final a in (j['actions'] as List? ?? const []))
+          if (a is Map) ModAction.fromJson(a.cast<String, dynamic>()),
+      ];
+
+  final String type, name, icon, group, desc, wiring;
+  final List<ModParam> params;
+  final List<ModOut> outs;
+  final List<ModAction> actions;
+
+  ModOut? out(String n) => outs.where((o) => o.name == n).firstOrNull;
+}
+
+const modGroups = <String, String>{
+  'sense': 'Датчики',
+  'act': 'Исполнители',
+  'input': 'Ввод',
+  'proto': 'Протоколы и шины',
+  'time': 'Время',
+  'logic': 'Умные функции',
+  'link': 'Связь плат',
+  'system': 'Готовые системы',
 };

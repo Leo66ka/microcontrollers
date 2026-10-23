@@ -16,9 +16,11 @@ import 'pins_card.dart';
 import 'rapture/led_studio.dart';
 import 'rapture/preset_editor.dart';
 import 'rapture/signals_panel.dart';
-import 'rapture/telegram_card.dart';
+// import 'rapture/telegram_card.dart'; // Telegram hidden for now
 import 'signal_card.dart';
 import 'board_cloud_card.dart';
+import 'rapture/modules_panel.dart';
+import 'rapture/timers_card.dart';
 import 'widgets.dart';
 import 'zap_view.dart';
 import 'wifi_dialog.dart';
@@ -92,6 +94,8 @@ class _DeviceViewState extends State<DeviceView> {
               ? [
                   _header(context),
                   SignalsPanel(device: d, run: _run),
+                  TimersPanel(device: d, run: _run),
+                  ModulesPanel(device: d, run: _run),
                   for (final g in strips)
                     LedStudioCard(
                       key: ValueKey('studio$g'),
@@ -125,7 +129,8 @@ class _DeviceViewState extends State<DeviceView> {
             if (!d.isRapture) PinsCard(device: d, run: _run),
             _DisplayCard(device: d, run: _run),
             SignalCard(device: d),
-            if (d.isRapture) TelegramCard(device: d, run: _run),
+            // Telegram is hidden for now (telegram_card.dart is kept):
+            // if (d.isRapture) TelegramCard(device: d, run: _run),
             _wifiCard(context),
             BoardCloudCard(device: d),
             _FirmwareCard(device: d),
@@ -164,21 +169,20 @@ class _DeviceViewState extends State<DeviceView> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(d.name, style: t.textTheme.headlineSmall),
-                      Text(
-                        '${d.id}  ·  прошивка ${info?.fw ?? '?'}  ·  ${info?.model ?? ''}',
-                        style: t.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                SegmentedButton<LinkKind>(
+            LayoutBuilder(
+              builder: (context, box) {
+                final title = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(d.name, style: t.textTheme.headlineSmall),
+                    Text(
+                      '${d.id}  ·  прошивка ${info?.fw ?? '?'}  ·  ${info?.model ?? ''}',
+                      style: t.textTheme.bodySmall,
+                    ),
+                  ],
+                );
+                final links = SegmentedButton<LinkKind>(
+                  showSelectedIcon: false,
                   segments: [
                     ButtonSegment(
                       value: LinkKind.usb,
@@ -202,8 +206,25 @@ class _DeviceViewState extends State<DeviceView> {
                   selected: {d.link?.kind ?? d.preferred},
                   emptySelectionAllowed: true,
                   onSelectionChanged: (s) => d.setPreferred(s.first),
-                ),
-              ],
+                );
+                // Narrow screen (phone): the link buttons go under the name.
+                if (box.maxWidth < 600) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      title,
+                      const SizedBox(height: 12),
+                      SizedBox(width: double.infinity, child: links),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: title),
+                    links,
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 8),
             Row(
@@ -1483,6 +1504,11 @@ class _DisplayCardState extends State<_DisplayCard> {
   Set<String> _wake = {};
   final _timeout = TextEditingController();
   double _contrast = 207;
+  final _pageS = TextEditingController();
+  final _dimS = TextEditingController();
+  double _dimLevel = 8;
+  bool _wakeOnChange = true;
+  bool _extra = false; // rapture: page time, dimming, wake on change
   int _logLines = 2;
   bool _loaded = false;
   bool _dirty = false;
@@ -1493,8 +1519,10 @@ class _DisplayCardState extends State<_DisplayCard> {
   void initState() {
     super.initState();
     _load();
+    var n = 0;
     _poll = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (d.online) d.refreshScreen();
+      // through the internet every 5 s: the broker's free traffic is limited
+      if (d.online && (!d.viaCloud || n++ % 5 == 0)) d.refreshScreen();
     });
   }
 
@@ -1512,15 +1540,27 @@ class _DisplayCardState extends State<_DisplayCard> {
     }
     final c = d.display;
     if (c == null || !mounted) return;
-    setState(() {
+    setState(() => _fill(c));
+  }
+
+  DisplayConfig? _shown;
+
+  void _fill(DisplayConfig c) {
+    _shown = c;
+    {
       _items = c.items.toSet();
       _wake = c.wake.toSet();
       _timeout.text = '${c.timeoutS}';
       _contrast = c.contrast.toDouble();
+      _extra = c.pageS != null;
+      _pageS.text = '${c.pageS ?? 4}';
+      _dimS.text = '${c.dimS ?? 0}';
+      _dimLevel = (c.dimLevel ?? 8).toDouble();
+      _wakeOnChange = c.wakeOnChange ?? true;
       _logLines = c.logLines.clamp(1, 4);
       _loaded = true;
       _dirty = false;
-    });
+    }
   }
 
   DisplayConfig _current() => DisplayConfig(
@@ -1530,6 +1570,10 @@ class _DisplayCardState extends State<_DisplayCard> {
     ],
     timeoutS: int.tryParse(_timeout.text.trim()) ?? 0,
     contrast: _contrast.round(),
+    pageS: _extra ? (int.tryParse(_pageS.text.trim()) ?? 4) : null,
+    dimS: _extra ? (int.tryParse(_dimS.text.trim()) ?? 0) : null,
+    dimLevel: _extra ? _dimLevel.round() : null,
+    wakeOnChange: _extra ? _wakeOnChange : null,
     logLines: _logLines,
     wake: [
       for (final w in wakeEvents)
@@ -1546,6 +1590,9 @@ class _DisplayCardState extends State<_DisplayCard> {
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final frame = d.screen;
+    // changed elsewhere (another app): show it, unless you are editing here
+    final now = d.display;
+    if (_loaded && !_dirty && now != null && !identical(now, _shown)) _fill(now);
     return SectionCard(
       title: 'Экран контроллера',
       icon: Icons.monitor,
@@ -1633,6 +1680,54 @@ class _DisplayCardState extends State<_DisplayCard> {
                 isDense: true,
               ),
             ),
+            if (_extra) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _pageS,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() => _dirty = true),
+                decoration: const InputDecoration(
+                  labelText: 'Листать страницы каждые',
+                  suffixText: 'с',
+                  helperText: 'когда строк больше 8',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _dimS,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() => _dirty = true),
+                decoration: const InputDecoration(
+                  labelText: 'Приглушать через',
+                  suffixText: 'с',
+                  helperText: '0 — не приглушать; потом гаснет по таймеру выше',
+                  isDense: true,
+                ),
+              ),
+              Row(
+                children: [
+                  const Text('Приглушённая яркость'),
+                  Expanded(
+                    child: Slider(
+                      value: _dimLevel,
+                      min: 0,
+                      max: 255,
+                      divisions: 51,
+                      label: '${(_dimLevel / 255 * 100).round()} %',
+                      onChanged: (v) => _changed(() => _dimLevel = v),
+                    ),
+                  ),
+                ],
+              ),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Будить экран, когда меняется показанный сигнал'),
+                value: _wakeOnChange,
+                onChanged: (v) => _changed(() => _wakeOnChange = v),
+              ),
+            ],
             const SizedBox(height: 8),
             Text('Будить экран, когда:', style: t.textTheme.bodyMedium),
             for (final w in wakeEvents.where(

@@ -20,6 +20,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "nvs.h"
 #include "api.h"
@@ -46,6 +47,17 @@ static int64_t s_since_us;
 static uint32_t s_rx, s_tx;
 
 static QueueHandle_t s_replies;   /* char * from the HTTP task, freed after sending */
+
+/* publications and subscriptions asked for by other parts (link.c) */
+typedef struct { char *topic, *payload; bool retain; } out_msg_t;
+static QueueHandle_t s_outq;
+#define SUBS_MAX 12
+EXT_RAM_BSS_ATTR static char s_subs[SUBS_MAX][64];
+static int s_nsubs;
+static volatile bool s_subs_dirty;
+static SemaphoreHandle_t s_subs_lock;
+static cloud_msg_cb_t s_on_msg;
+static uint16_t s_pkt_id = 2;
 static esp_tls_t *s_tls;
 static char s_topic_req[48], s_topic_res[48], s_topic_status[48];
 static char s_last_name[32];
@@ -92,6 +104,7 @@ const char *cloud_set(const char *host, int port, const char *user, const char *
     nvs_close(h);
     load();
     s_changed = true;
+    settings_touch();
     return NULL;
 }
 
@@ -246,6 +259,48 @@ static bool mqtt_connect(void)
     return send_all(sb, n);
 }
 
+static bool subscribe(const char *topic)
+{
+    size_t lt = strlen(topic);
+    uint8_t sb[8 + 64];
+    if (lt > 60) return false;
+    size_t n = put_header(sb, 0x82, 2 + 2 + lt + 1);
+    if (++s_pkt_id == 0) s_pkt_id = 2;
+    sb[n++] = (uint8_t)(s_pkt_id >> 8);
+    sb[n++] = (uint8_t)s_pkt_id;
+    n += put_str(sb + n, topic, lt);
+    sb[n++] = 0;
+    return send_all(sb, n);
+}
+
+bool cloud_connected(void) { return s_connected; }
+
+void cloud_on_message(cloud_msg_cb_t cb) { s_on_msg = cb; }
+
+void cloud_subscribe(const char *topic)
+{
+    xSemaphoreTake(s_subs_lock, portMAX_DELAY);
+    bool have = false;
+    for (int i = 0; i < s_nsubs; i++) have |= !strcmp(s_subs[i], topic);
+    if (!have && s_nsubs < SUBS_MAX) {
+        snprintf(s_subs[s_nsubs++], sizeof(s_subs[0]), "%s", topic);
+        s_subs_dirty = true;
+    }
+    xSemaphoreGive(s_subs_lock);
+}
+
+bool cloud_publish(const char *topic, const char *payload, bool retain)
+{
+    if (!s_outq || !s_host[0]) return false;
+    out_msg_t m = {strdup(topic), strdup(payload ? payload : ""), retain};
+    if (!m.topic || !m.payload || xQueueSend(s_outq, &m, 0) != pdTRUE) {
+        free(m.topic);
+        free(m.payload);
+        return false;
+    }
+    return true;
+}
+
 static bool publish_status(void)
 {
     char *p = status_payload(true);
@@ -274,7 +329,22 @@ static void on_publish(uint8_t flags, uint8_t *body, size_t len)
     size_t off = 2 + tl;
     if ((flags >> 1) & 3) off += 2;   /* QoS > 0: packet id (we subscribe with QoS 0) */
     if (off > len) return;
-    if (tl != strlen(s_topic_req) || memcmp(body + 2, s_topic_req, tl)) return;
+    if (tl != strlen(s_topic_req) || memcmp(body + 2, s_topic_req, tl)) {
+        /* someone else's topic we subscribed to (link.c) */
+        if (!s_on_msg || tl >= 96) return;
+        char topic[96];
+        memcpy(topic, body + 2, tl);
+        topic[tl] = 0;
+        size_t pl = len - off;
+        char *pay = heap_caps_malloc(pl + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        if (!pay) pay = malloc(pl + 1);
+        if (!pay) return;
+        memcpy(pay, body + off, pl);
+        pay[pl] = 0;
+        s_on_msg(topic, pay);
+        free(pay);
+        return;
+    }
     size_t pl = len - off;
     char *req = heap_caps_malloc(pl + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!req) req = malloc(pl + 1);
@@ -335,6 +405,21 @@ static void session(int fd)
             if (!ok) return;
         }
         if (strcmp(s_last_name, settings_get()->name) && !publish_status()) return;
+        out_msg_t om;
+        while (xQueueReceive(s_outq, &om, 0) == pdTRUE) {
+            bool ok = publish(om.topic, om.payload, strlen(om.payload), om.retain);
+            free(om.topic);
+            free(om.payload);
+            if (!ok) return;
+        }
+        if (s_subs_dirty) {
+            s_subs_dirty = false;
+            xSemaphoreTake(s_subs_lock, portMAX_DELAY);
+            bool ok = true;
+            for (int i = 0; i < s_nsubs && ok; i++) ok = subscribe(s_subs[i]);
+            xSemaphoreGive(s_subs_lock);
+            if (!ok) return;
+        }
 
         int64_t now = esp_timer_get_time();
         if (now - last_ping > PING_EVERY_S * 1000000LL) {
@@ -392,6 +477,7 @@ static void cloud_task(void *arg)
             struct timeval tv = {.tv_sec = 15};   /* a stuck read ends the session */
             setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
             if (mqtt_connect() && publish_status()) {
+                s_subs_dirty = true;   /* (re)subscribe everything of link.c */
                 s_connected = true;
                 s_since_us = esp_timer_get_time();
                 backoff_s = 2;
@@ -424,6 +510,8 @@ void cloud_start(void)
     snprintf(s_topic_status, sizeof(s_topic_status), "tor/%s/status", id);
     load();
     s_replies = xQueueCreate(6, sizeof(char *));
+    s_outq = xQueueCreate(16, sizeof(out_msg_t));
+    s_subs_lock = xSemaphoreCreateMutex();
     /* TLS needs a big stack; it lives in PSRAM (this task never writes flash) */
     if (xTaskCreateWithCaps(cloud_task, "cloud", 12288, NULL, 3, NULL, MALLOC_CAP_SPIRAM) != pdPASS) {
         xTaskCreate(cloud_task, "cloud", 8192, NULL, 3, NULL);

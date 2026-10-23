@@ -20,7 +20,8 @@ typedef struct {
 #define DISP_IP       (1u << 2)
 #define DISP_TIME     (1u << 3)
 #define DISP_SIGNALS  (1u << 4)    /* one line per signal marked "show on screen" */
-#define DISP_COUNT    5
+#define DISP_WIFI     (1u << 5)    /* network name + signal in dBm */
+#define DISP_COUNT    6
 
 typedef struct {
     uint32_t items;          /* DISP_* */
@@ -28,6 +29,10 @@ typedef struct {
     uint32_t contrast;       /* 0..255 */
     uint32_t wake_on_change; /* a shown signal changed: wake the screen */
     int32_t  tz_offset_min;  /* local time = UTC + this (sent by the app) */
+    /* added later: older saved settings are shorter, see settings.c */
+    uint32_t page_s;         /* page flip period, s (0 = 4) */
+    uint32_t dim_s;          /* dim to dim_level after this, s (0 = never) */
+    uint32_t dim_level;      /* brightness when dimmed, 0..255 */
 } display_cfg_t;
 
 typedef struct settings {
@@ -40,6 +45,9 @@ typedef struct settings {
 void settings_init(void);
 settings_t *settings_get(void);
 void settings_save(void);
+/* changes whenever settings (name, Wi-Fi, screen, cloud...) change: apps re-read them */
+uint32_t settings_rev(void);
+void settings_touch(void);
 
 int  settings_wifi_find(const char *ssid);
 bool settings_wifi_add(const char *ssid, const char *pass);

@@ -28,6 +28,7 @@ typedef struct {
     /* added in fw 0.4 (older NVS blobs are shorter: defaults are kept) */
     uint32_t feed_grid;    /* 1 = hybrid: surplus solar goes to the grid; 0 = off-grid */
     uint32_t rated_va;     /* inverter size, for the load % (5000) */
+    uint32_t port_plus1;   /* UART port + 1 from hw.c (0 = UART1) */
 } inverter_cfg_t;
 
 /* Simulator: every value is automatic (daily model) unless set by hand.

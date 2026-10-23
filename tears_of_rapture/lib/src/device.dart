@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -90,8 +91,7 @@ class PumpDevice extends ChangeNotifier {
 
   bool get online =>
       lastOk != null &&
-      DateTime.now().difference(lastOk!) <
-          Duration(seconds: viaCloud ? 25 : 4);
+      DateTime.now().difference(lastOk!) < Duration(seconds: viaCloud ? 25 : 4);
 
   // ------------------------------------------------------------ links
 
@@ -198,8 +198,7 @@ class PumpDevice extends ChangeNotifier {
     try {
       final fastInfo =
           _fastInfoUntil != null && DateTime.now().isBefore(_fastInfoUntil!);
-      if (info == null ||
-          _tick % (fastInfo ? 4 : (cloud ? 120 : 20)) == 0) {
+      if (info == null || _tick % (fastInfo ? 4 : (cloud ? 120 : 20)) == 0) {
         await refreshInfo(quiet: true);
       }
       if (isRapture) {
@@ -224,7 +223,14 @@ class PumpDevice extends ChangeNotifier {
 
   void _setStatus(dynamic d) {
     if (RaptureStatus.looksLike(d)) {
-      rapture = RaptureStatus.fromJson((d as Map).cast<String, dynamic>());
+      final st = RaptureStatus.fromJson((d as Map).cast<String, dynamic>());
+      final old = rapture;
+      rapture = st;
+      if (old != null &&
+          st.rev.isNotEmpty &&
+          (old.rev != st.rev || !mapEquals(old.parts, st.parts))) {
+        _onRemoteChange(old, st);
+      }
       _ok();
       return;
     }
@@ -236,6 +242,105 @@ class PumpDevice extends ChangeNotifier {
     if (!PumpStatus.looksLike(d)) return;
     status = PumpStatus.fromJson((d as Map).cast<String, dynamic>());
     _ok();
+  }
+
+  /// Something changed on the board (another app, a button, a reboot):
+  /// read again what the screens show. Unsaved edits in the editors stay.
+  void _onRemoteChange(RaptureStatus old, RaptureStatus now) {
+    final rebooted = old.rev.split('/').first != now.rev.split('/').first;
+    if (rebooted) hw = null; // maybe another firmware
+    if (now.parts.isNotEmpty && preset != null) {
+      _syncParts(old.parts, now.parts);
+    } else if (old.revCfg != now.revCfg) {
+      preset = null; // older firmware: the poll reads all of it again
+    }
+    if (old.rev.split('/').last != now.rev.split('/').last || rebooted) {
+      refreshInfo(quiet: true);
+      refreshDisplay().catchError((_) {});
+    }
+  }
+
+  bool _syncing = false;
+
+  /// Modular sync: fetch only the parts whose hash changed and merge them into
+  /// the preset copy (another app, a button on the board, a lost connection).
+  Future<void> _syncParts(
+    Map<String, String> old,
+    Map<String, String> now,
+  ) async {
+    if (_syncing) return;
+    final changed = [
+      for (final e in now.entries)
+        if (old[e.key] != e.value) e.key,
+    ];
+    final gone = [
+      for (final k in old.keys)
+        if (k.startsWith('module:') && !now.containsKey(k)) k.substring(7),
+    ];
+    if (changed.isEmpty && gone.isEmpty) return;
+    _syncing = true;
+    try {
+      final r = changed.isEmpty
+          ? const <String, dynamic>{}
+          : await command('get_preset', args: {'parts': changed});
+      final p = preset == null ? null : Map<String, dynamic>.from(preset!);
+      if (p == null || r is! Map) return;
+      final mods = [
+        for (final m in (p['modules'] as List? ?? const []))
+          if (m is Map) m.cast<String, dynamic>(),
+      ];
+      for (final e in r.entries) {
+        final k = '${e.key}';
+        if (k.startsWith('module:')) {
+          final id = k.substring(7);
+          final i = mods.indexWhere((m) => m['id'] == id);
+          final entry = (e.value as Map).cast<String, dynamic>();
+          i >= 0 ? mods[i] = entry : mods.add(entry);
+        } else if (k == 'modules') {
+          // the list of ids: order and removals
+          final ids = [for (final x in e.value as List) '$x'];
+          mods.removeWhere((m) => !ids.contains(m['id']));
+          mods.sort(
+            (a, b) =>
+                ids.indexOf('${a['id']}').compareTo(ids.indexOf('${b['id']}')),
+          );
+        } else {
+          p[k] = e.value;
+        }
+      }
+      mods.removeWhere((m) => gone.contains(m['id']));
+      p['modules'] = mods;
+      preset = p;
+      addAppLog(
+        'Синхронизировано: ${[...changed, for (final g in gone) '−module:$g'].join(', ')}',
+      );
+      notifyListeners();
+    } catch (e) {
+      preset = null; // could not merge: read everything again
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  /// New settings for one module: only it restarts on the board.
+  Future<void> moduleSet(String id, Map<String, dynamic> params) async {
+    await command(
+      'mod_set',
+      args: {'module': id, 'params': params},
+      timeout: const Duration(seconds: 6),
+    );
+    final p = preset;
+    if (p == null) return;
+    final mods = [
+      for (final m in (p['modules'] as List? ?? const []))
+        if (m is Map) m.cast<String, dynamic>(),
+    ];
+    final i = mods.indexWhere((m) => m['id'] == id);
+    if (i >= 0) {
+      mods[i] = {...mods[i], ...params}..removeWhere((k, v) => v == null);
+      preset = {...p, 'modules': mods};
+      notifyListeners();
+    }
   }
 
   void _ok() {
@@ -448,6 +553,67 @@ class PumpDevice extends ChangeNotifier {
     if (d is Map) preset = d.cast<String, dynamic>();
     await refreshHw(quiet: true);
     notifyListeners();
+  }
+
+  /// Sends only what changed between [base] and [next]: one module's settings
+  /// restart only that module; changed parts go as a patch; else the whole preset.
+  /// Returns what was done, for the user.
+  Future<String> applyPresetChanges(
+    Map<String, dynamic> base,
+    Map<String, dynamic> next,
+  ) async {
+    bool eq(a, b) => jsonEncode(a) == jsonEncode(b);
+    final keys = {...base.keys, ...next.keys};
+    final changed = [
+      for (final k in keys)
+        if (!eq(base[k], next[k])) k,
+    ];
+    if (changed.isEmpty) return 'Нечего применять';
+    if (changed.length == 1 && changed.first == 'modules') {
+      final a = [
+        for (final m in (base['modules'] as List? ?? const []))
+          (m as Map).cast<String, dynamic>(),
+      ];
+      final b = [
+        for (final m in (next['modules'] as List? ?? const []))
+          (m as Map).cast<String, dynamic>(),
+      ];
+      final sameShape =
+          a.length == b.length &&
+          [
+            for (var i = 0; i < a.length; i++)
+              a[i]['id'] == b[i]['id'] && a[i]['type'] == b[i]['type'],
+          ].every((x) => x);
+      if (sameShape) {
+        final names = <String>[];
+        for (var i = 0; i < a.length; i++) {
+          if (eq(a[i], b[i])) continue;
+          // removed keys go as null (deleted on the board)
+          final params = <String, dynamic>{
+            ...b[i],
+            for (final k in a[i].keys)
+              if (!b[i].containsKey(k)) k: null,
+          };
+          await moduleSet('${b[i]['id']}', params);
+          names.add('${b[i]['name'] ?? b[i]['id']}');
+        }
+        return 'Перезапущены только изменённые модули: ${names.join(', ')}';
+      }
+    }
+    const parts = {'name', 'pins', 'signals', 'images', 'modules'};
+    if (changed.every(parts.contains)) {
+      final d = await command(
+        'patch_preset',
+        args: {for (final k in changed) k: next[k]},
+        timeout: const Duration(seconds: 10),
+      );
+      if (d is Map) preset = d.cast<String, dynamic>();
+      await refreshHw(quiet: true);
+      notifyListeners();
+      return 'Отправлены только изменённые разделы: ${changed.join(', ')}';
+    }
+    await setPreset(next);
+    return 'Пресет применён целиком';
   }
 
   Future<void> setSignal(String id, Object value) =>

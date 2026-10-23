@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "cfg.h"
+#include "esp_adc/adc_oneshot.h"
 #include "led_strip.h"
 
 void io_init(void);
@@ -19,6 +20,14 @@ void  io_out(int pin, bool on);       /* logical level */
 void  io_pwm(int pin, float duty);    /* 0..1, active_low handled */
 void  io_rgb(int pin, uint32_t rgb);  /* 0xRRGGBB, scaled 0..255 per channel */
 led_strip_handle_t io_strip(int pin); /* NULL if not set up */
+
+/* For module drivers (the hardware is handed out again with every preset):
+ * a PWM channel on gpio (duty 0 .. 2^bits-1), own_timer = its frequency can change */
+int  io_ledc_alloc(int gpio, uint32_t freq, int bits, bool own_timer);   /* -1 = none free */
+void io_ledc_write(int ch, uint32_t duty);
+bool io_ledc_freq(int ch, uint32_t freq);
+void io_ledc_free(int ch);
+adc_oneshot_unit_handle_t io_adc_unit(adc_unit_t u);   /* shared with the ADC pins */
 
 /* live state for the app */
 cJSON *io_state_json(void);

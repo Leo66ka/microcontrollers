@@ -3,11 +3,15 @@
  * One program for every board: what a board does comes from its preset
  * (cfg.c): pins, signals and their bindings, LED effects (fx.c), modules.
  */
+#include <stdlib.h>
+#include "cJSON.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "api.h"
 #include "cfg.h"
 #include "clock.h"
 #include "cloud.h"
+#include "link.h"
 #include "display.h"
 #include "net.h"
 #include "ota.h"
@@ -17,8 +21,17 @@
 
 static const char *TAG = "main";
 
+/* JSON trees are many small blocks: keep them in PSRAM, internal RAM is for Wi-Fi */
+static void *json_malloc(size_t n)
+{
+    void *p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : malloc(n);
+}
+
 void app_main(void)
 {
+    cJSON_Hooks hooks = {.malloc_fn = json_malloc, .free_fn = free};
+    cJSON_InitHooks(&hooks);
     settings_init();
     clock_init();
     cfg_init();          /* pins, signals, LEDs from the stored preset */
@@ -26,7 +39,9 @@ void app_main(void)
     ESP_LOGI(TAG, "Rapture fw %s, id %s", FW_VERSION, device_id());
     display_start();
     net_start();
-    tg_start();          /* Telegram bot, if a token is set */
+    /* Telegram bot: hidden for now (code kept in tg.c, API get/set_telegram still answers)
+    tg_start(); */
     cloud_start();       /* remote access through the MQTT broker, if set */
+    link_init();         /* signals of other boards (LAN or broker) */
     ota_mark_valid_when_healthy();
 }

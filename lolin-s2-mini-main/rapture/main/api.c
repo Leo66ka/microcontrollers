@@ -20,6 +20,7 @@
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_random.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -47,11 +48,16 @@ static SemaphoreHandle_t s_lock;
 
 static cJSON *status_json(void)
 {
+    static uint32_t boot;
+    if (!boot) boot = esp_random() | 1;
     cJSON *o = cJSON_CreateObject();
-    cJSON *p = cfg_json();
-    cJSON *nm = cJSON_GetObjectItem(p, "name");
-    cJSON_AddStringToObject(o, "preset", cJSON_IsString(nm) ? nm->valuestring : "");
-    cJSON_Delete(p);
+    cJSON_AddStringToObject(o, "preset", cfg_name());
+    /* change counters: another app (or the board itself) changed something */
+    cJSON *rev = cJSON_AddObjectToObject(o, "rev");
+    cJSON_AddNumberToObject(rev, "boot", boot);
+    cJSON_AddNumberToObject(rev, "cfg", cfg_rev());
+    cJSON_AddNumberToObject(rev, "set", settings_rev());
+    cJSON_AddItemToObject(rev, "parts", cfg_parts_json());
     cJSON_AddItemToObject(o, "signals", sig_json());
     cJSON_AddItemToObject(o, "modules", mod_status_json());
     cJSON_AddItemToObject(o, "pins", io_state_json());
@@ -174,6 +180,8 @@ static bool r_out(int g)
 }
 static bool r_adc(int g) { return r_any(g) && board_pin_adc(g) > 0; }
 static bool r_ulp(int g) { return r_any(g) && board_pin_is_rtc(g); }
+static bool r_touch(int g) { return r_any(g) && g >= 1 && g <= 14; }
+static bool r_adc1(int g) { return r_any(g) && board_pin_adc(g) == 1; }
 
 static void add_role(cJSON *roles, const char *k, bool (*ok)(int))
 {
@@ -191,8 +199,10 @@ static cJSON *hw_json(void)
             {""}, {""}, {""}, {"R", "G", "B"}, {""}, {""}, {"SDA", "SCL"}, {"TX", "RX"}};
         for (int k = 0; k < p->ngpio; k++) {
             char label[72];
+            const char *pt = k < 3 ? part[p->type][k] : NULL;
+            if (p->type == PIN_UART && k >= 2) pt = p->gpio[k] == p->rts ? "RTS" : "CTS";
             snprintf(label, sizeof(label), "%s%s%s", p->label[0] ? p->label : pin_type_str(p->type),
-                     part[p->type][k] && part[p->type][k][0] ? " " : "", part[p->type][k] ? part[p->type][k] : "");
+                     pt && pt[0] ? " " : "", pt ? pt : "");
             board_add_use(used, p->gpio[k] == 0 ? -1 : p->gpio[k], pin_type_str(p->type), label);
         }
     }
@@ -212,6 +222,9 @@ static cJSON *hw_json(void)
     add_role(roles, "i2c", r_out);
     add_role(roles, "uart", r_out);
     add_role(roles, "ulp", r_ulp);
+    add_role(roles, "rtc", r_ulp);       /* deep sleep wake-up, held through sleep */
+    add_role(roles, "touch", r_touch);   /* capacitive touch */
+    add_role(roles, "adc1", r_adc1);     /* ADC1: works while Wi-Fi is on */
     cJSON *lim = cJSON_AddObjectToObject(o, "limits");
     cJSON_AddNumberToObject(lim, "pins", CFG_MAX_PINS);
     cJSON_AddNumberToObject(lim, "signals", CFG_MAX_SIGNALS);
@@ -242,7 +255,7 @@ static int hexv(char ch)
 
 /* ------------------------------------------------------------------ display */
 
-static const char *const s_disp_ids[DISP_COUNT] = {"name", "conn", "ip", "time", "signals"};
+static const char *const s_disp_ids[DISP_COUNT] = {"name", "conn", "ip", "time", "signals", "wifi"};
 
 static cJSON *display_json(void)
 {
@@ -256,6 +269,9 @@ static cJSON *display_json(void)
     for (int i = 0; i < DISP_COUNT; i++) cJSON_AddItemToArray(all, cJSON_CreateString(s_disp_ids[i]));
     cJSON_AddNumberToObject(o, "timeout_s", c->timeout_s);
     cJSON_AddNumberToObject(o, "contrast", c->contrast);
+    cJSON_AddNumberToObject(o, "page_s", c->page_s ? c->page_s : 4);
+    cJSON_AddNumberToObject(o, "dim_s", c->dim_s);
+    cJSON_AddNumberToObject(o, "dim_level", c->dim_level);
     cJSON_AddBoolToObject(o, "wake_on_change", c->wake_on_change);
     cJSON_AddNumberToObject(o, "tz_offset_min", c->tz_offset_min);
     cJSON_AddBoolToObject(o, "screen_on", display_is_on());
@@ -297,7 +313,19 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
     }
 
     /* ---- preset */
-    if (!strcmp(cmd, "get_preset")) return cfg_json();
+    /* get_preset {parts: ["pins", "module:boiler", ...]}: only those parts */
+    if (!strcmp(cmd, "get_preset")) {
+        cJSON *parts = cJSON_GetObjectItem(req, "parts");
+        return cJSON_IsArray(parts) ? cfg_parts_get(parts) : cfg_json();
+    }
+    /* mod_set {module, params:{...}}: new settings for one module, only it restarts */
+    if (!strcmp(cmd, "mod_set")) {
+        cJSON *m = cJSON_GetObjectItem(req, "module");
+        if (!cJSON_IsString(m)) { *err = "module required"; return NULL; }
+        const char *e = cfg_module_set(m->valuestring, cJSON_GetObjectItem(req, "params"));
+        if (e) { *err = e; return NULL; }
+        return cfg_parts_json();
+    }
     if (!strcmp(cmd, "get_hw"))     return hw_json();
     if (!strcmp(cmd, "set_preset")) {
         const char *e = cfg_set_json(cJSON_GetObjectItem(req, "preset"), true);
@@ -343,8 +371,10 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
     if (!strcmp(cmd, "mod")) {
         cJSON *m = cJSON_GetObjectItem(req, "module"), *a = cJSON_GetObjectItem(req, "action");
         if (!cJSON_IsString(m) || !cJSON_IsString(a)) { *err = "module and action required"; return NULL; }
-        const char *e = mod_cmd(m->valuestring, a->valuestring, req);
-        if (e) { *err = e; return NULL; }
+        cJSON *reply = NULL;
+        const char *e = mod_cmd(m->valuestring, a->valuestring, req, &reply);
+        if (e) { cJSON_Delete(reply); *err = e; return NULL; }
+        if (reply) return reply;
         return mod_status_json();
     }
 
@@ -406,6 +436,9 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
         uint32_t v;
         if (get_u32(req, "timeout_s", &v)) c.timeout_s = v > 86400 ? 86400 : v;
         if (get_u32(req, "contrast", &v)) c.contrast = v > 255 ? 255 : v;
+        if (get_u32(req, "page_s", &v)) c.page_s = v < 1 ? 1 : v > 600 ? 600 : v;
+        if (get_u32(req, "dim_s", &v)) c.dim_s = v > 86400 ? 86400 : v;
+        if (get_u32(req, "dim_level", &v)) c.dim_level = v > 255 ? 255 : v;
         cJSON *w = cJSON_GetObjectItem(req, "wake_on_change");
         if (cJSON_IsBool(w)) c.wake_on_change = cJSON_IsTrue(w);
         s->display = c;
@@ -440,6 +473,18 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
         for (int i = 0; i < n; i++) cJSON_AddItemToArray(a, cJSON_CreateString(lines[i]));
         free(lines);
         return a;
+    }
+    /* sig_get {ids:[...]}: values for another board's "remote" module -> {id:{v, on}} */
+    if (!strcmp(cmd, "sig_get")) {
+        cJSON *ids = cJSON_GetObjectItem(req, "ids"), *it, *o = cJSON_CreateObject();
+        cJSON_ArrayForEach(it, ids) {
+            int i = cJSON_IsString(it) ? cfg_signal_index(it->valuestring) : -1;
+            if (i < 0 || cJSON_GetObjectItem(o, it->valuestring)) continue;
+            cJSON *v = cJSON_AddObjectToObject(o, it->valuestring);
+            cJSON_AddNumberToObject(v, "v", round((double)sig_value(i) * 1000) / 1000);
+            cJSON_AddBoolToObject(v, "on", sig_on(i));
+        }
+        return o;
     }
     /* Remote access: set_cloud {host, port, user, pass} (host "" = off, no pass = keep it) */
     if (!strcmp(cmd, "get_cloud")) return cloud_status_json();
@@ -594,7 +639,8 @@ char *api_handle(const char *request, const char *transport)
                 strcmp(cmd->valuestring, "led_frame") && strcmp(cmd->valuestring, "led_pixels") &&
                 strcmp(cmd->valuestring, "net_live") &&
                 strcmp(cmd->valuestring, "screen_text") && strcmp(cmd->valuestring, "get_telegram") &&
-                strcmp(cmd->valuestring, "get_cloud") && strcmp(cmd->valuestring, "logs")) {
+                strcmp(cmd->valuestring, "get_cloud") && strcmp(cmd->valuestring, "logs") &&
+                strcmp(cmd->valuestring, "sig_get") && strcmp(cmd->valuestring, "get_hw") && strcmp(cmd->valuestring, "get_preset")) {
                 ESP_LOGI(TAG, "[%s] %s -> %s", transport, cmd->valuestring, err ? err : "ok");
             }
             cJSON_AddBoolToObject(reply, "ok", err == NULL);

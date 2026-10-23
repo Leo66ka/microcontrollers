@@ -15,7 +15,7 @@
 
 static const char *TAG = "inverter";
 
-#define UART_PORT  UART_NUM_1
+#define UART_PORT  (s_icfg.port_plus1 ? (int)s_icfg.port_plus1 - 1 : UART_NUM_1)
 #define BUF_SIZE   512
 
 static SemaphoreHandle_t s_lock;
@@ -313,10 +313,12 @@ static size_t sim_mod_frame(char *out, int mod)
 
 /* ------------------------------------------------------------------ task */
 
+static int s_open_port = -1;
+
 static void uart_close(void)
 {
     if (s_uart_on) {
-        uart_driver_delete(UART_PORT);
+        uart_driver_delete(s_open_port);
         s_uart_on = false;
     }
 }
@@ -339,6 +341,7 @@ static void uart_open(const inverter_cfg_t *c)
     uart_param_config(UART_PORT, &u);
     uart_set_pin(UART_PORT, c->tx_pin, c->rx_pin, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     s_uart_on = true;
+    s_open_port = UART_PORT;
     ESP_LOGI(TAG, "COM port: TX GPIO%u, RX GPIO%u, 2400 8N1, %s", (unsigned)c->tx_pin, (unsigned)c->rx_pin,
              c->poll ? "polling the inverter" : "listening only");
 }

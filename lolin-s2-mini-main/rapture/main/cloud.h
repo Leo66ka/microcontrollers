@@ -20,3 +20,10 @@ void cloud_start(void);
 /* host "" turns remote access off; pass NULL keeps the saved password */
 const char *cloud_set(const char *host, int port, const char *user, const char *pass);
 cJSON *cloud_status_json(void);
+
+/* For link.c (boards talking to each other through the broker) */
+typedef void (*cloud_msg_cb_t)(const char *topic, const char *payload);   /* in the cloud task: be quick */
+bool cloud_connected(void);
+void cloud_on_message(cloud_msg_cb_t cb);
+void cloud_subscribe(const char *topic);                                  /* kept across reconnects */
+bool cloud_publish(const char *topic, const char *payload, bool retain);  /* queued, false = dropped */

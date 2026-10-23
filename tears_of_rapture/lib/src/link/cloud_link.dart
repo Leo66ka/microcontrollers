@@ -16,12 +16,13 @@ import 'package:flutter/foundation.dart';
 import 'package:mqtt_client/mqtt_client.dart';
 import 'package:mqtt_client/mqtt_server_client.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'link.dart';
 
-/// Broker address and login, typed in by the user (app bar cloud icon).
-/// Kept in the system keychain (macOS Keychain / Android Keystore), never in
-/// a file or in the app build.
+/// Broker address and login, typed in once per app install (cloud icon on the
+/// main screen). Kept in the app's own data on this device (survives rebuilds
+/// and updates), never in the project, a build or a file you share.
 class CloudConfig {
   const CloudConfig({
     required this.host,
@@ -40,22 +41,31 @@ class CloudConfig {
   bool get isSet => host.isNotEmpty;
 
   static const _key = 'cloud_config';
-  static const _storage = FlutterSecureStorage(
-    // the login keychain: works for unsigned debug builds too
-    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-  );
+
+  static CloudConfig _parse(String raw) {
+    final j = jsonDecode(raw) as Map;
+    return CloudConfig(
+      host: '${j['host'] ?? ''}',
+      port: (j['port'] as num?)?.toInt() ?? 8883,
+      user: '${j['user'] ?? ''}',
+      pass: '${j['pass'] ?? ''}',
+    );
+  }
 
   static Future<CloudConfig> load() async {
     try {
-      final raw = await _storage.read(key: _key);
-      if (raw == null) return empty;
-      final j = jsonDecode(raw) as Map;
-      return CloudConfig(
-        host: '${j['host'] ?? ''}',
-        port: (j['port'] as num?)?.toInt() ?? 8883,
-        user: '${j['user'] ?? ''}',
-        pass: '${j['pass'] ?? ''}',
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_key);
+      if (raw != null) return _parse(raw);
+      // earlier versions kept it in the keychain: move it over once
+      const old = FlutterSecureStorage(
+        mOptions: MacOsOptions(usesDataProtectionKeychain: false),
       );
+      final legacy = await old.read(key: _key);
+      if (legacy == null) return empty;
+      await prefs.setString(_key, legacy);
+      await old.delete(key: _key);
+      return _parse(legacy);
     } catch (_) {
       return empty;
     }
@@ -63,13 +73,14 @@ class CloudConfig {
 
   /// null = forget (remote access off).
   static Future<void> save(CloudConfig? c) async {
+    final prefs = await SharedPreferences.getInstance();
     if (c == null || !c.isSet) {
-      await _storage.delete(key: _key);
+      await prefs.remove(_key);
       return;
     }
-    await _storage.write(
-      key: _key,
-      value: jsonEncode({
+    await prefs.setString(
+      _key,
+      jsonEncode({
         'host': c.host,
         'port': c.port,
         'user': c.user,
@@ -100,6 +111,10 @@ class CloudHub extends ChangeNotifier {
   CloudConfig config;
   MqttServerClient? _client;
   bool connected = false;
+  bool _useWs = false;
+
+  /// How the app is connected: "TLS 8883" or "WebSocket 8084".
+  String via = '';
   bool _connecting = false;
   bool _stopped = false;
   String? error;
@@ -150,12 +165,22 @@ class CloudHub extends ChangeNotifier {
   Future<void> _connect() async {
     if (_connecting || _stopped || !config.isSet) return;
     _connecting = true;
-    final c = MqttServerClient.withPort(
-      config.host,
-      'app-$_session',
-      config.port,
-    );
-    c.secure = true;
+    // MQTT over TLS (8883); if that fails, secure WebSocket (8084, EMQX
+    // Serverless): some mobile networks and routers block port 8883.
+    final ws = _useWs;
+    final c = ws
+        ? MqttServerClient.withPort(
+            'wss://${config.host}/mqtt',
+            'app-$_session',
+            8084,
+          )
+        : MqttServerClient.withPort(config.host, 'app-$_session', config.port);
+    if (ws) {
+      c.useWebSocket = true;
+      c.websocketProtocols = MqttClientConstants.protocolsSingleDefault;
+    } else {
+      c.secure = true;
+    }
     c.keepAlivePeriod = 30;
     c.connectTimeoutPeriod = 10000;
     c.logging(on: false);
@@ -173,7 +198,11 @@ class CloudHub extends ChangeNotifier {
         .startClean();
     _client = c;
     try {
-      await c.connect();
+      // A port that silently drops packets hangs the library's connect: own limit.
+      await c.connect().timeout(
+        const Duration(seconds: 15),
+        onTimeout: () => throw const SocketException('нет ответа за 15 с'),
+      );
       if (c.connectionStatus?.state != MqttConnectionState.connected) {
         throw Exception(c.connectionStatus?.returnCode?.name ?? 'отказ');
       }
@@ -182,15 +211,17 @@ class CloudHub extends ChangeNotifier {
       c.subscribe('tor/+/res', MqttQos.atMostOnce);
       connected = true;
       error = null;
+      via = ws ? 'WebSocket 8084' : 'TLS ${config.port}';
       _backoffS = 2;
       notifyListeners();
     } catch (e) {
       final msg = '$e';
-      error = msg.contains('notAuthorized') || msg.contains('badUsername')
+      final auth = msg.contains('notAuthorized') || msg.contains('badUsername');
+      error = auth
           ? 'облако: неверный логин или пароль'
-          : e is SocketException
-          ? 'облако: нет интернета'
-          : 'облако: $msg';
+          : 'облако (${ws ? 'WebSocket 8084' : 'порт ${config.port}'}): '
+                '${e is SocketException ? (e.osError?.message ?? e.message) : msg}';
+      if (!auth) _useWs = !ws; // try the other way next time
       connected = false;
       if (identical(_client, c)) _client = null;
       c.disconnect();

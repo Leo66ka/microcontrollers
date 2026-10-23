@@ -1,7 +1,7 @@
 /*
  * OLED (SSD1306 on the preset's I2C pin entry): name, connection, IP, time and
- * the signals marked "show". Pages flip every 4 s; the screen sleeps after the
- * timeout and wakes when a shown signal changes.
+ * Wi-Fi, the signals marked "show". Pages flip every page_s; the screen dims
+ * after dim_s, sleeps after the timeout and wakes when a shown signal changes.
  */
 #include <math.h>
 #include <stdio.h>
@@ -16,6 +16,7 @@
 #include "cfg.h"
 #include "clock.h"
 #include "display.h"
+#include "hw.h"
 #include "net.h"
 #include "serial_api.h"
 #include "settings.h"
@@ -25,8 +26,7 @@
 #define LINES      8
 #define COLS       21
 #define PERIOD_MS  250
-#define PAGE_MS    4000
-#define MAX_LINES  (5 + CFG_MAX_SIGNALS)
+#define MAX_LINES  (6 + CFG_MAX_SIGNALS)
 
 static const char *TAG = "display";
 
@@ -43,32 +43,30 @@ static volatile bool s_cfg_changed = true;
 static volatile bool s_oled_found;
 static int64_t s_last_wake_us;
 static int s_page, s_pages = 1;
-static int s_sda = -1, s_scl = -1, s_addr = -1;
+static int s_addr = -1;
+static uint32_t s_retry;
 
 bool display_oled_found(void) { return s_oled_found; }
 void display_wake(void) { s_wake_req = true; }
 void display_config_changed(void) { s_cfg_changed = true; s_wake_req = true; }
 bool display_is_on(void) { return s_screen_on; }
 
-/* the I2C pin entry of the preset moved / appeared / went away */
+/* the I2C pin entry of the preset moved / appeared / went away, or the screen's address changed */
+static uint32_t s_gen = UINT32_MAX;
 static void apply_hw(void)
 {
     const cfg_t *c = cfg_get();
-    int sda = -1, scl = -1, addr = -1;
+    int addr = -1;
     for (int i = 0; c && i < c->npins; i++) {
-        if (c->pins[i].type == PIN_I2C && !strcmp(c->pins[i].device, "ssd1306")) {
-            sda = c->pins[i].gpio[0];
-            scl = c->pins[i].gpio[1];
-            addr = c->pins[i].addr;
-        }
+        if (c->pins[i].type == PIN_I2C && !strcmp(c->pins[i].device, "ssd1306")) addr = c->pins[i].addr;
     }
-    if (sda == s_sda && scl == s_scl && addr == s_addr) return;
-    s_sda = sda;
-    s_scl = scl;
+    uint32_t gen = hw_i2c_generation();
+    if (addr == s_addr && gen == s_gen && (s_oled || addr < 0 || ++s_retry % 40)) return;   /* retry every 10 s */
     s_addr = addr;
-    if (sda >= 0) {
-        s_oled = ssd1306_init(sda, scl, (uint8_t)addr) == ESP_OK;
-        if (!s_oled) ESP_LOGW(TAG, "OLED not found (SDA GPIO%d, SCL GPIO%d, 0x%02X)", sda, scl, addr);
+    s_gen = gen;
+    if (addr >= 0 && hw_i2c_bus()) {
+        s_oled = ssd1306_init((uint8_t)addr) == ESP_OK;
+        if (!s_oled && !s_retry) ESP_LOGW(TAG, "OLED not found at 0x%02X", addr);
         s_cfg_changed = true;
         if (s_oled && !s_screen_on) ssd1306_power(false);
     } else {
@@ -133,6 +131,18 @@ static int build(line_t *l, const net_info_t *ni)
         }
         add(l, &n, t);
     }
+    if (c->items & DISP_WIFI) {
+        if (ni->sta_connected) {
+            char ssid[48];
+            utf8_cut(ssid, sizeof(ssid), ni->cur_ssid, 13);
+            snprintf(t, sizeof(t), "%s %ddBm", ssid, ni->rssi);
+        } else if (ni->cur_ssid[0]) {
+            snprintf(t, sizeof(t), "%.14s ...", ni->cur_ssid);
+        } else {
+            snprintf(t, sizeof(t), "WiFi --");
+        }
+        add(l, &n, t);
+    }
     if (c->items & DISP_IP) {
         if (ni->sta_connected) snprintf(t, sizeof(t), "IP %s", ni->sta_ip);
         else if (ni->ap_active) snprintf(t, sizeof(t), "AP %s", ni->ap_ssid);
@@ -173,6 +183,7 @@ static void display_task(void *arg)
     int64_t last_page_us = esp_timer_get_time();
     s_last_wake_us = last_page_us;
     uint32_t seen = sig_changes();
+    bool dimmed = false;
     while (1) {
         apply_hw();
         const display_cfg_t *c = &settings_get()->display;
@@ -187,6 +198,7 @@ static void display_task(void *arg)
         }
         if (s_cfg_changed && s_oled) {
             s_cfg_changed = false;
+            dimmed = false;
             ssd1306_contrast((uint8_t)c->contrast);
         }
         if (s_wake_req) {
@@ -196,12 +208,18 @@ static void display_task(void *arg)
                 s_screen_on = true;
                 if (s_oled) ssd1306_power(true);
             }
+            if (dimmed && s_oled) ssd1306_contrast((uint8_t)c->contrast);
+            dimmed = false;
+        }
+        if (c->dim_s && s_screen_on && !dimmed && now - s_last_wake_us > (int64_t)c->dim_s * 1000000) {
+            dimmed = true;
+            if (s_oled) ssd1306_contrast((uint8_t)c->dim_level);
         }
         if (c->timeout_s && s_screen_on && now - s_last_wake_us > (int64_t)c->timeout_s * 1000000) {
             s_screen_on = false;
             if (s_oled) ssd1306_power(false);
         }
-        if (now - last_page_us > PAGE_MS * 1000LL) {
+        if (now - last_page_us > (int64_t)(c->page_s ? c->page_s : 4) * 1000000LL) {
             last_page_us = now;
             s_page++;
         }

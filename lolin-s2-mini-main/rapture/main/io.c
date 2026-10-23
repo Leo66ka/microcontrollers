@@ -50,8 +50,11 @@ static pin_rt_t s_rt[CFG_MAX_PINS];
 static adc_oneshot_unit_handle_t s_adc[2];
 static uint32_t s_adc_ms;
 
-/* LEDC timers: one per frequency (4 timers), 10 bit duty */
+/* LEDC timers: one per frequency + resolution (4 timers); pins use 10 bit duty */
 static uint32_t s_timer_freq[LEDC_TIMER_MAX];
+static uint8_t s_timer_bits[LEDC_TIMER_MAX];
+static bool s_timer_own[LEDC_TIMER_MAX];     /* a module changes its frequency */
+static uint8_t s_ch_timer[LEDC_CHANNEL_MAX];
 static uint8_t s_ledc_used;
 
 void io_init(void)
@@ -97,33 +100,86 @@ static void release(const pin_cfg_t *p, pin_rt_t *rt)
 
 /* ------------------------------------------------------------------ set up */
 
-static int ledc_timer_for(uint32_t freq)
+static int ledc_timer_for(uint32_t freq, int bits, bool own)
 {
-    for (int t = 0; t < LEDC_TIMER_MAX; t++) {
-        if (s_timer_freq[t] == freq) return t;
+    for (int t = 0; !own && t < LEDC_TIMER_MAX; t++) {
+        if (s_timer_freq[t] == freq && s_timer_bits[t] == bits && !s_timer_own[t]) return t;
     }
     for (int t = 0; t < LEDC_TIMER_MAX; t++) {
         if (!s_timer_freq[t]) {
-            ledc_timer_config_t tc = {.speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_10_BIT,
+            ledc_timer_config_t tc = {.speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = (ledc_timer_bit_t)bits,
                                       .timer_num = (ledc_timer_t)t, .freq_hz = freq, .clk_cfg = LEDC_AUTO_CLK};
-            if (ledc_timer_config(&tc) != ESP_OK) return 0;
+            if (ledc_timer_config(&tc) != ESP_OK) return -1;
             s_timer_freq[t] = freq;
+            s_timer_bits[t] = (uint8_t)bits;
+            s_timer_own[t] = own;
             return t;
         }
     }
-    ESP_LOGW(TAG, "no free PWM timer for %u Hz: using %u Hz", (unsigned)freq, (unsigned)s_timer_freq[0]);
-    return 0;
+    return -1;
+}
+
+static int ledc_attach_bits(int gpio, uint32_t freq, int bits, bool own, bool invert)
+{
+    if (s_ledc_used >= LEDC_CHANNEL_MAX) return -1;
+    int t = ledc_timer_for(freq, bits, own);
+    if (t < 0) {
+        ESP_LOGW(TAG, "no free PWM timer for %u Hz", (unsigned)freq);
+        return -1;
+    }
+    int ch = s_ledc_used++;
+    ledc_channel_config_t cc = {.gpio_num = gpio, .speed_mode = LEDC_LOW_SPEED_MODE, .channel = (ledc_channel_t)ch,
+                                .timer_sel = (ledc_timer_t)t, .duty = 0, .hpoint = 0,
+                                .flags.output_invert = invert};
+    if (ledc_channel_config(&cc) != ESP_OK) return -1;
+    s_ch_timer[ch] = (uint8_t)t;
+    return ch;
 }
 
 static int ledc_attach(int gpio, uint32_t freq, bool invert)
 {
-    if (s_ledc_used >= LEDC_CHANNEL_MAX) return -1;
-    int ch = s_ledc_used++;
-    ledc_channel_config_t cc = {.gpio_num = gpio, .speed_mode = LEDC_LOW_SPEED_MODE, .channel = (ledc_channel_t)ch,
-                                .timer_sel = (ledc_timer_t)ledc_timer_for(freq), .duty = 0, .hpoint = 0,
-                                .flags.output_invert = invert};
-    if (ledc_channel_config(&cc) != ESP_OK) return -1;
+    return ledc_attach_bits(gpio, freq, 10, false, invert);
+}
+
+/* ------------------------------------------------------------------ for modules */
+
+int io_ledc_alloc(int gpio, uint32_t freq, int bits, bool own_timer)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    int ch = ledc_attach_bits(gpio, freq, bits, own_timer, false);
+    xSemaphoreGive(s_lock);
     return ch;
+}
+
+void io_ledc_write(int ch, uint32_t duty)
+{
+    if (ch < 0) return;
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)ch, duty);
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, (ledc_channel_t)ch);
+}
+
+bool io_ledc_freq(int ch, uint32_t freq)
+{
+    if (ch < 0 || !freq) return false;
+    int t = s_ch_timer[ch];
+    if (!s_timer_own[t]) return false;
+    return ledc_set_freq(LEDC_LOW_SPEED_MODE, (ledc_timer_t)t, freq) == ESP_OK;
+}
+
+void io_ledc_free(int ch)
+{
+    if (ch >= 0) ledc_stop(LEDC_LOW_SPEED_MODE, (ledc_channel_t)ch, 0);
+}
+
+adc_oneshot_unit_handle_t io_adc_unit(adc_unit_t u)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!s_adc[u]) {
+        adc_oneshot_unit_init_cfg_t uc = {.unit_id = u};
+        if (adc_oneshot_new_unit(&uc, &s_adc[u]) != ESP_OK) s_adc[u] = NULL;
+    }
+    xSemaphoreGive(s_lock);
+    return s_adc[u];
 }
 
 static void ledc_duty(int ch, float d)
@@ -223,6 +279,7 @@ void io_apply(const cfg_t *old, const cfg_t *nw)
         if (s_adc[i]) { adc_oneshot_del_unit(s_adc[i]); s_adc[i] = NULL; }
     }
     memset(s_timer_freq, 0, sizeof(s_timer_freq));
+    memset(s_timer_own, 0, sizeof(s_timer_own));
     s_ledc_used = 0;
     memset(s_rt, 0, sizeof(s_rt));
     for (int i = 0; i < CFG_MAX_PINS; i++) memset(s_rt[i].ledc, -1, sizeof(s_rt[i].ledc));

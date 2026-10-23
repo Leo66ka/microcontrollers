@@ -10,6 +10,10 @@
 static const char *TAG = "settings";
 static settings_t s_settings;
 static char s_id[16];
+static uint32_t s_rev;
+
+uint32_t settings_rev(void) { return s_rev; }
+void settings_touch(void) { s_rev++; }
 
 typedef struct { uint32_t count; wifi_net_t nets[WIFI_MAX_NETS]; } nets_blob_t;
 
@@ -20,6 +24,8 @@ static void defaults(settings_t *s)
     s->display.items = DISP_NAME | DISP_CONN | DISP_IP | DISP_TIME | DISP_SIGNALS;
     s->display.contrast = 0xCF;
     s->display.wake_on_change = 1;
+    s->display.page_s = 4;
+    s->display.dim_level = 8;
 }
 
 const char *device_id(void)
@@ -55,9 +61,10 @@ void settings_init(void)
         s_settings.net_count = blob.count;
         memcpy(s_settings.nets, blob.nets, sizeof(blob.nets));
     }
-    display_cfg_t dc;
+    /* older firmware saved a shorter struct: new fields keep their defaults */
+    display_cfg_t dc = s_settings.display;
     len = sizeof(dc);
-    if (nvs_get_blob(h, "rdisp", &dc, &len) == ESP_OK && len == sizeof(dc)) s_settings.display = dc;
+    if (nvs_get_blob(h, "rdisp", &dc, &len) == ESP_OK && len >= 20 && len <= sizeof(dc)) s_settings.display = dc;
     nvs_close(h);
     ESP_LOGI(TAG, "loaded: name='%s', %u saved Wi-Fi network(s)", s_settings.name, (unsigned)s_settings.net_count);
 }
@@ -69,6 +76,7 @@ settings_t *settings_get(void)
 
 void settings_save(void)
 {
+    s_rev++;
     nvs_handle_t h;
     if (nvs_open("tor", NVS_READWRITE, &h) != ESP_OK) {
         ESP_LOGE(TAG, "nvs_open failed");

@@ -1,3 +1,4 @@
+#include "hw.h"
 /*
  * inverter module: hybrid solar inverter over its COM port (PI18: Easun / MPP Solar /
  * Voltronic), or the built-in simulator. Readings are module outputs, so any signal
@@ -86,6 +87,7 @@ void inv_mod_apply(const cfg_t *c, const mod_cfg_t *m)
         if (pi >= 0) {
             ic.tx_pin = c->pins[pi].gpio[0];
             ic.rx_pin = c->pins[pi].gpio[1];
+            ic.port_plus1 = (uint32_t)(hw_uart_port(c, pi) + 1);
         } else if (ic.mode == INV_UART) {
             ic.mode = INV_OFF;
         }

@@ -3,11 +3,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_log.h"
+#include "esp_rom_crc.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "sdkconfig.h"
 #include "board.h"
 #include "cfg.h"
+#include "hw.h"
+#include "mod_drv.h"
 #include "fx.h"
 #include "io.h"
 #include "mod.h"
@@ -19,6 +22,9 @@ static const char *TAG = "cfg";
 
 static cfg_t *s_cfg;          /* current, never NULL after cfg_init */
 static cJSON *s_json;         /* current preset as JSON (source of truth for the app) */
+static uint32_t s_rev;        /* +1 per applied preset: apps re-read it when it changes */
+static char s_name[64];
+static cJSON *s_parts;        /* content hashes per part: apps fetch only what changed */
 static SemaphoreHandle_t s_lock;
 static cfg_t *s_parsing;   /* images / signals are looked up here while parsing */
 
@@ -274,7 +280,7 @@ static const char *parse_gpio_list(cJSON *g, pin_cfg_t *p, int want)
     } else if (cJSON_IsArray(g)) {
         cJSON *it;
         cJSON_ArrayForEach(it, g) {
-            if (!cJSON_IsNumber(it) || p->ngpio >= 3) FAIL("%s: bad gpio list", pin_type_str(p->type));
+            if (!cJSON_IsNumber(it) || p->ngpio >= want) FAIL("%s: bad gpio list", pin_type_str(p->type));
             p->gpio[p->ngpio++] = (uint8_t)it->valuedouble;
         }
     }
@@ -306,6 +312,20 @@ static const char *parse_pins(cJSON *arr, cfg_t *c)
         const char *e = parse_gpio_list(cJSON_GetObjectItem(it, "gpio"), p, want);
         if (e) return e;
         jstr(it, "label", p->label, sizeof(p->label), "");
+        p->rts = p->cts = -1;
+        if (p->type == PIN_UART) {   /* optional RTS / CTS: extra entries of gpio[] */
+            int r = (int)jnum(it, "rts", 0), ct = (int)jnum(it, "cts", 0);
+            if (r > 0) { p->rts = (int8_t)r; p->gpio[p->ngpio++] = (uint8_t)r; }
+            if (ct > 0) { p->cts = (int8_t)ct; p->gpio[p->ngpio++] = (uint8_t)ct; }
+            cJSON *md = cJSON_GetObjectItem(it, "mode");
+            const char *ms = cJSON_IsString(md) ? md->valuestring : "plain";
+            p->uart_mode = !strcmp(ms, "flow") ? 1 : !strcmp(ms, "rs485") ? 2 : 0;
+            if (p->uart_mode == 2 && p->rts < 0) FAIL("UART RS-485: choose the RTS pin (to DE/RE of the transceiver)");
+            if (p->uart_mode == 1 && p->rts < 0 && p->cts < 0) FAIL("UART flow control: choose RTS and/or CTS");
+            cJSON *pa = cJSON_GetObjectItem(it, "parity");
+            p->parity = cJSON_IsString(pa) ? (!strcmp(pa->valuestring, "even") ? 1 : !strcmp(pa->valuestring, "odd") ? 2 : 0) : 0;
+            p->stop2 = jnum(it, "stop", 1) == 2;
+        }
         for (int k = 0; k < p->ngpio; k++) {
             int g = p->gpio[k];
             const char *who = p->label[0] ? p->label : pin_type_str(p->type);
@@ -314,7 +334,8 @@ static const char *parse_pins(cJSON *arr, cfg_t *c)
             if (board_reserved_reason(g) && !input_only_ok) FAIL("%s: GPIO%d is reserved (%s)", who, g, board_reserved_reason(g));
             if (pin_index_in(c, g) >= 0) FAIL("GPIO%d used twice (%s)", g, who);
             for (int m = 0; m < k; m++) if (p->gpio[m] == g) FAIL("%s: GPIO%d twice", who, g);
-            if (p->type != PIN_IN && p->type != PIN_ADC && !(p->type == PIN_UART && k == 1) && !can_output(g))
+            bool uart_in = p->type == PIN_UART && (k == 1 || g == p->cts);   /* RX, CTS: inputs */
+            if (p->type != PIN_IN && p->type != PIN_ADC && !uart_in && !can_output(g))
                 FAIL("%s: GPIO%d cannot be an output", who, g);
         }
         p->active_low = jbool(it, "active_low", false) || jbool(it, "common_anode", false);
@@ -359,7 +380,7 @@ static const char *parse_pins(cJSON *arr, cfg_t *c)
     if (ledc > CFG_MAX_LEDC) FAIL("PWM channels: %d used, max %d (PWM pin = 1, RGB = 3)", ledc, CFG_MAX_LEDC);
     if (strips > CFG_MAX_STRIPS) FAIL("LED strips: max %d", CFG_MAX_STRIPS);
     if (i2c > 1) FAIL("only one I2C bus");
-    if (uart > 1) FAIL("only one UART");
+    if (uart > 2) FAIL("UART: two at most");
     return NULL;
 }
 
@@ -379,6 +400,7 @@ static const char *parse_modules(cJSON *arr, cfg_t *c)
         int ti = cJSON_IsString(t) ? mod_type_parse(t->valuestring) : -1;
         if (ti < 0) FAIL("%s: unknown module type", m->name);
         m->type = (mod_type_t)ti;
+        if (m->type == MOD_DRV) m->drv = mod_drv_find(t->valuestring);
         m->p = cJSON_Duplicate(it, true);
         c->nmods++;
         /* pins driven by the module itself (pump_guard ULP) must be free */
@@ -458,11 +480,11 @@ static const char *parse_signals(cJSON *arr, cfg_t *c)
             int k = -1;
             for (int m = 0; m < c->nmods && cJSON_IsString(mid); m++) if (!strcmp(c->mods[m].id, mid->valuestring)) k = m;
             if (k < 0) FAIL("%s: source module not found", s->name);
-            int o = cJSON_IsString(out) ? mod_out_index(c->mods[k].type, out->valuestring) : -1;
+            int o = cJSON_IsString(out) ? mod_out_index(&c->mods[k], out->valuestring) : -1;
             if (o < 0) FAIL("%s: module %s has no output \"%s\"", s->name, c->mods[k].name, cJSON_IsString(out) ? out->valuestring : "?");
             s->src_mod = (uint8_t)k;
             s->src_out = (uint8_t)o;
-            s->is_value = mod_out_is_value(c->mods[k].type, o);
+            s->is_value = mod_out_is_value(&c->mods[k], o);
         }
         cJSON *binds = cJSON_GetObjectItem(it, "bind"), *b;
         cJSON_ArrayForEach(b, binds) {
@@ -554,6 +576,132 @@ static cJSON *default_preset(void)
 
 /* ------------------------------------------------------------------ apply */
 
+/* ------------------------------------------------------------------ parts
+ * "name", "pins", "signals", "images", "modules" (the list: ids + order) and
+ * "module:<id>" for every module. Hash = CRC32 of the part's JSON text: the
+ * same content always gives the same hash, also after a reboot. */
+
+static const char *const PART_ARRAYS[] = {"pins", "signals", "images", "modules"};
+
+static uint32_t crc_of(cJSON *j)
+{
+    char *t = j ? cJSON_PrintUnformatted(j) : NULL;
+    uint32_t c = t ? esp_rom_crc32_le(0, (const uint8_t *)t, strlen(t)) : 0;
+    free(t);
+    return c;
+}
+
+static void add_hash(cJSON *o, const char *k, uint32_t h)
+{
+    char b[12];
+    snprintf(b, sizeof(b), "%08lx", (unsigned long)h);
+    cJSON_AddStringToObject(o, k, b);
+}
+
+/* called with s_lock held, after s_json changed */
+static void parts_update(void)
+{
+    cJSON *p = cJSON_CreateObject();
+    add_hash(p, "name", crc_of(cJSON_GetObjectItem(s_json, "name")));
+    for (size_t i = 0; i < 3; i++) add_hash(p, PART_ARRAYS[i], crc_of(cJSON_GetObjectItem(s_json, PART_ARRAYS[i])));
+    cJSON *ids = cJSON_CreateArray(), *it, *mods = cJSON_AddObjectToObject(p, "module");
+    cJSON_ArrayForEach(it, cJSON_GetObjectItem(s_json, "modules")) {
+        cJSON *id = cJSON_GetObjectItem(it, "id");
+        if (!cJSON_IsString(id)) continue;
+        cJSON_AddItemToArray(ids, cJSON_CreateString(id->valuestring));
+        add_hash(mods, id->valuestring, crc_of(it));
+    }
+    add_hash(p, "modules", crc_of(ids));
+    cJSON_Delete(ids);
+    cJSON_Delete(s_parts);
+    s_parts = p;
+}
+
+cJSON *cfg_parts_json(void)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    cJSON *j = s_parts ? cJSON_Duplicate(s_parts, true) : cJSON_CreateObject();
+    xSemaphoreGive(s_lock);
+    return j;
+}
+
+/* {"pins": [...], "module:boiler": {...}} for the asked parts */
+cJSON *cfg_parts_get(cJSON *names)
+{
+    cJSON *o = cJSON_CreateObject(), *it;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    cJSON_ArrayForEach(it, names) {
+        if (!cJSON_IsString(it) || cJSON_GetObjectItem(o, it->valuestring)) continue;
+        const char *n = it->valuestring;
+        if (!strncmp(n, "module:", 7)) {
+            cJSON *m;
+            cJSON_ArrayForEach(m, cJSON_GetObjectItem(s_json, "modules")) {
+                cJSON *id = cJSON_GetObjectItem(m, "id");
+                if (cJSON_IsString(id) && !strcmp(id->valuestring, n + 7)) cJSON_AddItemToObject(o, n, cJSON_Duplicate(m, true));
+            }
+        } else if (!strcmp(n, "modules")) {   /* only ids, in order */
+            cJSON *a = cJSON_AddArrayToObject(o, n), *m;
+            cJSON_ArrayForEach(m, cJSON_GetObjectItem(s_json, "modules")) {
+                cJSON *id = cJSON_GetObjectItem(m, "id");
+                if (cJSON_IsString(id)) cJSON_AddItemToArray(a, cJSON_CreateString(id->valuestring));
+            }
+        } else {
+            cJSON *v = cJSON_GetObjectItem(s_json, n);
+            if (v) cJSON_AddItemToObject(o, n, cJSON_Duplicate(v, true));
+        }
+    }
+    xSemaphoreGive(s_lock);
+    return o;
+}
+
+/* identity of an entry inside a part: id / name / first GPIO */
+static bool same_entry(const char *part, cJSON *a, cJSON *b)
+{
+    if (!strcmp(part, "pins")) {
+        cJSON *ga = cJSON_GetObjectItem(a, "gpio"), *gb = cJSON_GetObjectItem(b, "gpio");
+        if (cJSON_IsArray(ga)) ga = cJSON_GetArrayItem(ga, 0);
+        if (cJSON_IsArray(gb)) gb = cJSON_GetArrayItem(gb, 0);
+        return cJSON_IsNumber(ga) && cJSON_IsNumber(gb) && ga->valuedouble == gb->valuedouble;
+    }
+    const char *k = !strcmp(part, "images") ? "name" : "id";
+    cJSON *x = cJSON_GetObjectItem(a, k), *y = cJSON_GetObjectItem(b, k);
+    return cJSON_IsString(x) && cJSON_IsString(y) && !strcmp(x->valuestring, y->valuestring);
+}
+
+/* "<part>_upsert": [entries] replaces / appends by identity, "<part>_remove": [ids / gpios] */
+static void apply_entry_edits(cJSON *j, cJSON *part_msg)
+{
+    for (size_t p = 0; p < 4; p++) {
+        const char *part = PART_ARRAYS[p];
+        char k[24];
+        cJSON *arr = cJSON_GetObjectItem(j, part);
+        if (!arr) arr = cJSON_AddArrayToObject(j, part);
+        snprintf(k, sizeof(k), "%s_remove", part);
+        cJSON *rm = cJSON_GetObjectItem(part_msg, k), *it;
+        cJSON_ArrayForEach(it, rm) {
+            for (int i = cJSON_GetArraySize(arr) - 1; i >= 0; i--) {
+                cJSON *e = cJSON_GetArrayItem(arr, i);
+                cJSON *key = cJSON_CreateObject();
+                cJSON_AddItemToObject(key, !strcmp(part, "pins") ? "gpio" : !strcmp(part, "images") ? "name" : "id", cJSON_Duplicate(it, true));
+                if (same_entry(part, e, key)) cJSON_DeleteItemFromArray(arr, i);
+                cJSON_Delete(key);
+            }
+        }
+        snprintf(k, sizeof(k), "%s_upsert", part);
+        cJSON *up = cJSON_GetObjectItem(part_msg, k);
+        cJSON_ArrayForEach(it, up) {
+            bool done = false;
+            for (int i = 0; i < cJSON_GetArraySize(arr) && !done; i++) {
+                if (same_entry(part, cJSON_GetArrayItem(arr, i), it)) {
+                    cJSON_ReplaceItemInArray(arr, i, cJSON_Duplicate(it, true));
+                    done = true;
+                }
+            }
+            if (!done) cJSON_AddItemToArray(arr, cJSON_Duplicate(it, true));
+        }
+    }
+}
+
 const char *cfg_set_json(cJSON *preset, bool save)
 {
     if (!cJSON_IsObject(preset)) return "preset must be a JSON object";
@@ -577,13 +725,18 @@ const char *cfg_set_json(cJSON *preset, bool save)
     /* stop the signal and LED tasks, swap the hardware, start them on the new preset */
     sig_pause();
     fx_pause();
-    mod_pause();
+    mod_pause();   /* module drivers let go of their hardware */
+    hw_apply(c);   /* shared I2C bus */
     s_cfg = c;
     s_json = cJSON_Duplicate(preset, true);
     io_apply(old, c);
     mod_apply(c);   /* resumes */
     sig_apply(c);   /* resumes */
     fx_apply(c);    /* resumes */
+    cJSON *nm = cJSON_GetObjectItem(preset, "name");
+    snprintf(s_name, sizeof(s_name), "%s", cJSON_IsString(nm) ? nm->valuestring : "");
+    s_rev++;
+    parts_update();
     xSemaphoreGive(s_lock);
     free_cfg(old);
     cJSON_Delete(old_json);
@@ -598,13 +751,56 @@ const char *cfg_patch(cJSON *part, bool save)
     cJSON *it;
     cJSON_ArrayForEach(it, part) {
         if (!strcmp(it->string, "cmd") || !strcmp(it->string, "id")) continue;   /* protocol fields */
+        if (strstr(it->string, "_upsert") || strstr(it->string, "_remove")) continue;
         cJSON_DeleteItemFromObject(j, it->string);
         cJSON_AddItemToObject(j, it->string, cJSON_Duplicate(it, true));
     }
+    apply_entry_edits(j, part);
     const char *e = cfg_set_json(j, save);
     cJSON_Delete(j);
     return e;
 }
+
+/* New parameters for one module (same id + type): checked against the whole
+ * preset, saved, and only that module restarts (mod_replace). */
+const char *cfg_module_set(const char *id, cJSON *params)
+{
+    if (!cJSON_IsObject(params)) return "params: object";
+    cJSON *j = cfg_json();
+    cJSON *mods = cJSON_GetObjectItem(j, "modules"), *m = NULL, *it;
+    int idx = 0, found = -1;
+    cJSON_ArrayForEach(it, mods) {
+        cJSON *mid = cJSON_GetObjectItem(it, "id");
+        if (cJSON_IsString(mid) && !strcmp(mid->valuestring, id)) { m = it; found = idx; }
+        idx++;
+    }
+    if (!m) { cJSON_Delete(j); return "no such module"; }
+    cJSON_ArrayForEach(it, params) {
+        if (!strcmp(it->string, "id") || !strcmp(it->string, "type")) continue;   /* identity stays */
+        cJSON_DeleteItemFromObject(m, it->string);
+        if (!cJSON_IsNull(it)) cJSON_AddItemToObject(m, it->string, cJSON_Duplicate(it, true));
+    }
+    /* the whole preset must still be valid */
+    cfg_t *c = calloc(1, sizeof(cfg_t));
+    if (!c) { cJSON_Delete(j); return "no memory"; }
+    const char *e = parse(j, c);
+    free_cfg(c);
+    if (e) { cJSON_Delete(j); return e; }
+    char *txt = cJSON_PrintUnformatted(j);
+    esp_err_t se = txt ? store_save(txt, strlen(txt)) : ESP_ERR_NO_MEM;
+    free(txt);
+    if (se != ESP_OK) { cJSON_Delete(j); FAIL("saving failed: %s", esp_err_to_name(se)); }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    cJSON_Delete(s_json);
+    s_json = j;
+    parts_update();
+    xSemaphoreGive(s_lock);
+    mod_replace(found, cJSON_Duplicate(m, true));
+    return NULL;
+}
+
+uint32_t cfg_rev(void) { return s_rev; }
+const char *cfg_name(void) { return s_name; }
 
 cJSON *cfg_json(void)
 {

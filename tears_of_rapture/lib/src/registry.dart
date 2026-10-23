@@ -92,6 +92,7 @@ class DeviceRegistry extends ChangeNotifier {
       (_) => _probeManual(),
     );
     _startMdns();
+    await _loadCloudState();
     _startCloud(await CloudConfig.load());
     // Some phones (Android NSD) find nothing over mDNS: scan the network too,
     // at start and every 2 minutes while no controller is on Wi-Fi.
@@ -294,9 +295,99 @@ class DeviceRegistry extends ChangeNotifier {
   }
 
   /// New broker address or login for the app (null = remote access off).
-  Future<void> setCloudConfig(CloudConfig? c) async {
-    await CloudConfig.save(c);
+  /// Controllers reachable directly get it right away.
+  /// Returns an error text when the login could not be kept in the keychain
+  /// (the app still uses it until it is closed).
+  Future<String?> setCloudConfig(CloudConfig? c) async {
+    String? saveError;
+    try {
+      await CloudConfig.save(c);
+    } catch (e) {
+      saveError = 'не удалось сохранить: $e';
+    }
     await cloud?.reconfigure(c ?? CloudConfig.empty);
+    _cloudTried.clear();
+    for (final d in devices.values) {
+      _syncCloud(d);
+    }
+    return saveError;
+  }
+
+  // Controllers take the broker login from the app: whenever one is reachable
+  // over USB or Wi-Fi and has another login, the app sends its own (set_cloud).
+  // "Выключить" on a controller's card stops that for this controller.
+  final _cloudBusy = <String>{};
+  final _cloudTried = <String, DateTime>{};
+  Set<String> _cloudOff = {};
+  Map<String, String> _cloudSent = {}; // id -> fingerprint of what was sent
+
+  bool cloudOffFor(String id) => _cloudOff.contains(id);
+
+  Future<void> setCloudOffFor(String id, bool off) async {
+    off ? _cloudOff.add(id) : _cloudOff.remove(id);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('cloud_off', _cloudOff.toList());
+    notifyListeners();
+  }
+
+  /// Remembers that controller [id] has the app's current login.
+  Future<void> cloudSentTo(String id) async {
+    final c = cloud?.config;
+    if (c == null) return;
+    _cloudSent[id] = _fingerprint(c);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('cloud_sent', jsonEncode(_cloudSent));
+  }
+
+  /// FNV-1a of the login: tells "password changed" without storing it.
+  static String _fingerprint(CloudConfig c) {
+    var h = 0xcbf29ce484222325;
+    for (final b in utf8.encode('${c.host}|${c.port}|${c.user}|${c.pass}')) {
+      h = ((h ^ b) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
+    }
+    return h.toRadixString(16);
+  }
+
+  Future<void> _loadCloudState() async {
+    final prefs = await SharedPreferences.getInstance();
+    _cloudOff = (prefs.getStringList('cloud_off') ?? []).toSet();
+    try {
+      _cloudSent = (jsonDecode(prefs.getString('cloud_sent') ?? '{}') as Map)
+          .map((k, v) => MapEntry('$k', '$v'));
+    } catch (_) {
+      _cloudSent = {};
+    }
+  }
+
+  void _syncCloud(PumpDevice d) {
+    final c = cloud?.config;
+    final have = d.info?.cloud;
+    if (c == null || !c.isSet || have == null) return;
+    if (d.link == null || d.link!.kind == LinkKind.cloud || !d.online) return;
+    if (_cloudOff.contains(d.id) || _cloudBusy.contains(d.id)) return;
+    final same =
+        have['host'] == c.host &&
+        have['user'] == c.user &&
+        (have['port'] as num?)?.toInt() == c.port &&
+        have['has_pass'] == true &&
+        _cloudSent[d.id] == _fingerprint(c);
+    if (same) return;
+    final last = _cloudTried[d.id];
+    if (last != null && DateTime.now().difference(last).inSeconds < 60) return;
+    _cloudTried[d.id] = DateTime.now();
+    _cloudBusy.add(d.id);
+    d
+        .command(
+          'set_cloud',
+          args: {'host': c.host, 'port': c.port, 'user': c.user, 'pass': c.pass},
+        )
+        .then((_) async {
+          await cloudSentTo(d.id);
+          d.addAppLog('Облако: данные из приложения переданы контроллеру');
+          await d.refreshInfo(quiet: true);
+        })
+        .catchError((_) {})
+        .whenComplete(() => _cloudBusy.remove(d.id));
   }
 
   void _afterInfo(PumpDevice dev, Map info) {
@@ -355,6 +446,7 @@ class DeviceRegistry extends ChangeNotifier {
     }
     // re-check devices whose info now has an IP but no Wi-Fi link yet
     for (final d in devices.values) {
+      _syncCloud(d);
       final w = d.info?.wifi;
       if (w != null && w.connected && w.ip.isNotEmpty && !d.hasWifi) {
         probeHttp(w.ip, expectId: d.id);

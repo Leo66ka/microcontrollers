@@ -12,7 +12,10 @@ import '../zap_view.dart' show RunJob;
 import 'color_picker.dart';
 import 'fx_editor.dart';
 import 'icons.dart';
-import 'preset_templates.dart';
+import '../../app_services.dart';
+import '../../preset_store.dart';
+import 'modules_editor.dart';
+import 'quick_attach.dart';
 
 Map<String, dynamic> _deep(Map m) =>
     jsonDecode(jsonEncode(m)) as Map<String, dynamic>;
@@ -67,15 +70,66 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
     for (final e in (_p!['signals'] as List? ?? const []))
       if (e is Map) e.cast<String, dynamic>(),
   ];
+  List<Map<String, dynamic>> get _modules => [
+    for (final e in (_p!['modules'] as List? ?? const []))
+      if (e is Map) e.cast<String, dynamic>(),
+  ];
   List<Map<String, dynamic>> get _images => [
     for (final e in (_p!['images'] as List? ?? const []))
       if (e is Map) e.cast<String, dynamic>(),
   ];
 
-  Future<void> _apply() => widget.run(() async {
-    await d.setPreset(_p!);
-    if (mounted) setState(_load);
-  }, 'Пресет применён: плата перенастроена');
+  Future<void> _apply() async {
+    String? what;
+    await widget.run(() async {
+      what = await d.applyPresetChanges(_base!, _p!);
+      if (mounted) setState(_load);
+    });
+    if (what != null && mounted) showInfo(context, what!);
+  }
+
+  // ---------------------------------------------------------------- my presets (app data)
+
+  Future<void> _saveMine() async {
+    final ctl = TextEditingController(text: '${_p!['name'] ?? 'Пресет'}');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Сохранить в мои пресеты'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Название'),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctl.text),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return;
+    try {
+      await PresetStore.save(name.trim(), _p!);
+      if (mounted) showInfo(context, 'Сохранено в мои пресеты: ${name.trim()}');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _openMine() async {
+    final picked = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => const _MyPresetsDialog(),
+    );
+    if (picked != null) _touch(() => _p = _deep(picked));
+  }
 
   // ---------------------------------------------------------------- import / export
 
@@ -126,21 +180,24 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
       );
     }
     if (_p == null || (!_dirty && !identical(_base, d.preset))) _load();
-    final pins = _pins, signals = _signals, images = _images;
+    final pins = _pins, signals = _signals, images = _images, mods = _modules;
     return SectionCard(
       title: 'Конструктор',
       icon: Icons.construction,
       trailing: PopupMenuButton<String>(
-        tooltip: 'Шаблоны, импорт, экспорт',
+        tooltip: 'Мои пресеты, импорт, экспорт',
         onSelected: (v) async {
           if (v == 'export') return _export();
           if (v == 'import') return _import();
-          final tpl = presetTemplates(d.info?.chipTarget ?? 'esp32s2')[v];
-          if (tpl != null) _touch(() => _p = _deep(tpl));
+          if (v == 'save_mine') return _saveMine();
+          if (v == 'open_mine') return _openMine();
         },
         itemBuilder: (_) => [
-          for (final k in presetTemplates('esp32s2').keys)
-            PopupMenuItem(value: k, child: Text('Шаблон: $k')),
+          const PopupMenuItem(
+            value: 'save_mine',
+            child: Text('Сохранить в мои пресеты…'),
+          ),
+          const PopupMenuItem(value: 'open_mine', child: Text('Мои пресеты…')),
           const PopupMenuDivider(),
           const PopupMenuItem(
             value: 'import',
@@ -165,7 +222,16 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
             onChanged: (v) => _touch(() => _p!['name'] = v),
           ),
           const SizedBox(height: 12),
-          _section('Пины', Icons.memory, () => _editPin(null)),
+          _section(
+            'Пины',
+            Icons.memory,
+            () => _editPin(null),
+            extra: TextButton.icon(
+              onPressed: _quickAttach,
+              icon: const Icon(Icons.cable),
+              label: const Text('Навес'),
+            ),
+          ),
           if (pins.isEmpty) Text('Пинов нет', style: t.textTheme.bodySmall),
           for (var i = 0; i < pins.length; i++)
             ListTile(
@@ -182,6 +248,36 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
                     _touch(() => (_p!['pins'] as List).removeAt(i)),
               ),
               onTap: () => _editPin(i),
+            ),
+          const Divider(height: 24),
+          _section('Модули', Icons.extension, _addModule),
+          if (mods.isEmpty)
+            Text(
+              (d.hw?.modules.isEmpty ?? true)
+                  ? 'Прошивка на плате не знает модулей: обновите rapture.'
+                  : 'Датчики, моторы, пульты, протоколы, расписания, связь с другими платами…',
+              style: t.textTheme.bodySmall,
+            ),
+          for (var i = 0; i < mods.length; i++)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                iconFor(
+                  '${mods[i]['icon'] ?? d.hw?.modType('${mods[i]['type']}')?.icon ?? ''}',
+                  fallback: Icons.extension,
+                ),
+              ),
+              title: Text('${mods[i]['name'] ?? mods[i]['id']}'),
+              subtitle: Text(
+                '${d.hw?.modType('${mods[i]['type']}')?.name ?? mods[i]['type']} · ${mods[i]['id']}',
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () =>
+                    _touch(() => (_p!['modules'] as List).removeAt(i)),
+              ),
+              onTap: () => _editModule(i),
             ),
           const Divider(height: 24),
           _section('Сигналы', Icons.account_tree, () => _editSignal(null)),
@@ -256,13 +352,19 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
     );
   }
 
-  Widget _section(String title, IconData icon, VoidCallback add) {
+  Widget _section(
+    String title,
+    IconData icon,
+    VoidCallback add, {
+    Widget? extra,
+  }) {
     final t = Theme.of(context);
     return Row(
       children: [
         Icon(icon, size: 18, color: t.colorScheme.primary),
         const SizedBox(width: 6),
         Expanded(child: Text(title, style: t.textTheme.titleSmall)),
+        ?extra,
         TextButton.icon(
           onPressed: add,
           icon: const Icon(Icons.add),
@@ -310,6 +412,7 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
       'pin' => 'вход GPIO${src['pin']}',
       'signal' =>
         '${src['signal']} ${opNames[src['op'] ?? 'same']}${src['value'] != null && (src['op'] == 'gt' || src['op'] == 'lt' || src['op'] == 'scale') ? ' ${src['value']}' : ''}',
+      'module' => 'модуль ${src['module']} → ${src['out']}',
       _ => 'вручную',
     };
     final binds = (s['bind'] as List? ?? const []).length;
@@ -344,6 +447,145 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
     });
   }
 
+  // ---------------------------------------------------------------- quick attachments
+
+  Future<void> _quickAttach() async {
+    final ctx = _modContext();
+    final r = await pickAttachment(
+      context,
+      hw: d.hw,
+      used: ctx.usedGpios,
+      takenIds: {for (final s in _signals) '${s['id']}'},
+    );
+    if (r == null) return;
+    _touch(() {
+      ((_p!['pins'] as List?) ?? (_p!['pins'] = <dynamic>[])).add(r.pin);
+      ((_p!['signals'] as List?) ?? (_p!['signals'] = <dynamic>[])).add(
+        r.signal,
+      );
+    });
+  }
+
+  // ---------------------------------------------------------------- module editor
+
+  /// GPIOs a module type drives itself, from its params of kind gpio / gpios.
+  List<int> _moduleGpios(Map<String, dynamic> mod) {
+    final ty = d.hw?.modType('${mod['type']}');
+    final out = <int>[];
+    for (final p in ty?.params ?? const <ModParam>[]) {
+      final v = getKey(mod, p.key);
+      if (p.kind == 'gpio' && v is num && v > 0) out.add(v.toInt());
+      if (p.kind == 'gpios' && v is List) {
+        for (final x in v) {
+          if (x is num && x > 0) out.add(x.toInt());
+        }
+      }
+    }
+    return out;
+  }
+
+  ModContext _modContext({int? editing}) {
+    final used = <int, String>{};
+    for (final p in _pins) {
+      for (final g in gpiosOf(p)) {
+        used[g] =
+            '${p['label'] ?? pinTypes[p['type']]?.split(' (').first ?? p['type']}';
+      }
+      for (final k in const ['rts', 'cts']) {
+        if (p[k] is num && (p[k] as num) > 0) {
+          used[(p[k] as num).toInt()] =
+              '${p['label'] ?? 'UART'} ${k.toUpperCase()}';
+        }
+      }
+    }
+    final mods = _modules;
+    for (var i = 0; i < mods.length; i++) {
+      if (i == editing) continue;
+      for (final g in _moduleGpios(mods[i])) {
+        used[g] = '${mods[i]['name'] ?? mods[i]['id']}';
+      }
+    }
+    final reg = AppServices.registry;
+    return ModContext(
+      catalog: d.hw?.modules ?? const [],
+      hw: d.hw,
+      pins: _pins,
+      signals: _signals,
+      modules: mods,
+      usedGpios: used,
+      selfId: d.id,
+      boards: [
+        for (final b in reg?.devices.values ?? const <PumpDevice>[])
+          (
+            id: b.id,
+            name: b.name,
+            signals: [
+              for (final sg in (b.preset?['signals'] as List? ?? const []))
+                if (sg is Map)
+                  (id: '${sg['id']}', name: '${sg['name'] ?? sg['id']}'),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Future<void> _addModule() async {
+    final cat = d.hw?.modules ?? const <ModType>[];
+    if (cat.isEmpty) {
+      showInfo(
+        context,
+        'Прошивка на плате не знает модулей: обновите rapture.',
+      );
+      return;
+    }
+    final ty = await pickModuleType(context, cat);
+    if (ty == null || !mounted) return;
+    final taken = {for (final m in _modules) '${m['id']}'};
+    var n = 1;
+    final base = ty.type.length > 10 ? ty.type.substring(0, 10) : ty.type;
+    while (taken.contains('$base$n')) {
+      n++;
+    }
+    final draft = <String, dynamic>{
+      'id': '$base$n',
+      'type': ty.type,
+      'name': ty.name,
+      'icon': ty.icon,
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => ModuleDialog(draft: draft, type: ty, ctx: _modContext()),
+    );
+    if (ok != true) return;
+    _touch(
+      () => ((_p!['modules'] as List?) ?? (_p!['modules'] = <dynamic>[])).add(
+        draft,
+      ),
+    );
+  }
+
+  Future<void> _editModule(int i) async {
+    final draft = _deep(_modules[i]);
+    final ty = d.hw?.modType('${draft['type']}');
+    if (ty == null) {
+      showInfo(
+        context,
+        'Плата не описывает тип «${draft['type']}»: обновите прошивку.',
+      );
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => ModuleDialog(
+        draft: draft,
+        type: ty,
+        ctx: _modContext(editing: i),
+      ),
+    );
+    if (ok != true) return;
+    _touch(() => (_p!['modules'] as List)[i] = draft);
+  }
+
   // ---------------------------------------------------------------- signal editor
 
   Future<void> _editSignal(int? index) async {
@@ -370,6 +612,8 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
               ),
         ],
         images: [for (final im in _images) '${im['name']}'],
+        modules: _modules,
+        catalog: d.hw?.modules ?? const [],
       ),
     );
     if (ok != true) return;
@@ -441,9 +685,40 @@ class _PinDialogState extends State<_PinDialog> {
     dense: true,
     title: Text(title),
     subtitle: subtitle == null ? null : Text(subtitle),
-    value: p[k] == true || (p[k] == null && def),
-    onChanged: (v) => _set(k, v),
+    value: k == 'screen'
+        ? p['device'] != 'none'
+        : p[k] == true || (p[k] == null && def),
+    onChanged: (v) => k == 'screen'
+        ? setState(() => p['device'] = v ? 'ssd1306' : 'none')
+        : _set(k, v),
   );
+
+  /// Optional extra GPIO (UART RTS / CTS): 0 = none.
+  Widget _optGpio(String k, String label, String role) {
+    final cur = (p[k] as num?)?.toInt() ?? 0;
+    final mine = gpiosOf(p).toSet();
+    final opts = widget.hw?.role(role) ?? [for (var i = 1; i <= 21; i++) i];
+    return DropdownButtonFormField<int>(
+      initialValue: opts.contains(cur) ? cur : 0,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label, isDense: true),
+      items: [
+        const DropdownMenuItem(value: 0, child: Text('— нет —')),
+        for (final g in opts)
+          DropdownMenuItem(
+            value: g,
+            enabled:
+                g == cur ||
+                (!widget.others.containsKey(g) && !mine.contains(g)),
+            child: Text(
+              'GPIO$g${widget.others.containsKey(g) ? ' — ${widget.others[g]}' : ''}',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (v) => _set(k, v == null || v == 0 ? null : v),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -695,23 +970,110 @@ class _PinDialogState extends State<_PinDialog> {
                   _num('brightness', 'Яркость 1–255 (ток!)', 40),
                 ],
                 'i2c' => [
-                  DropdownButtonFormField<int>(
-                    initialValue: (p['addr'] as num?)?.toInt() == 61 ? 61 : 60,
+                  _switch(
+                    'screen',
+                    'На шине экран SSD1306 (0,96"/1,3")',
+                    subtitle: 'датчики I²C (BME280, AHT20…) — модулями',
+                    def: true,
+                  ),
+                  if (p['device'] != 'none')
+                    DropdownButtonFormField<int>(
+                      initialValue: (p['addr'] as num?)?.toInt() == 61
+                          ? 61
+                          : 60,
+                      decoration: const InputDecoration(
+                        labelText: 'Адрес экрана',
+                        isDense: true,
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 60, child: Text('0x3C')),
+                        DropdownMenuItem(value: 61, child: Text('0x3D')),
+                      ],
+                      onChanged: (v) => _set('addr', v),
+                    ),
+                ],
+                'uart' => [
+                  _num('baud', 'Скорость', 2400, suffix: 'бод'),
+                  DropdownButtonFormField<String>(
+                    initialValue: '${p['mode'] ?? 'plain'}',
                     decoration: const InputDecoration(
-                      labelText: 'Адрес экрана',
+                      labelText: 'Режим',
                       isDense: true,
                     ),
                     items: const [
-                      DropdownMenuItem(value: 60, child: Text('0x3C')),
-                      DropdownMenuItem(value: 61, child: Text('0x3D')),
+                      DropdownMenuItem(
+                        value: 'plain',
+                        child: Text('Обычный (TX/RX)'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'flow',
+                        child: Text('Аппаратный контроль потока RTS/CTS'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'rs485',
+                        child: Text('RS-485 полудуплекс (RTS → DE/RE)'),
+                      ),
                     ],
-                    onChanged: (v) {
-                      _set('addr', v);
-                      _set('device', 'ssd1306');
-                    },
+                    onChanged: (v) => _set('mode', v),
+                  ),
+                  Row(
+                    children: [
+                      Expanded(child: _optGpio('rts', 'RTS / DE', 'out')),
+                      const SizedBox(width: 12),
+                      Expanded(child: _optGpio('cts', 'CTS', 'in')),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: '${p['parity'] ?? 'none'}',
+                          decoration: const InputDecoration(
+                            labelText: 'Чётность',
+                            isDense: true,
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'none',
+                              child: Text('нет (8N)'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'even',
+                              child: Text('чёт (8E)'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'odd',
+                              child: Text('нечёт (8O)'),
+                            ),
+                          ],
+                          onChanged: (v) => _set('parity', v),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          initialValue: (p['stop'] as num?)?.toInt() == 2
+                              ? 2
+                              : 1,
+                          decoration: const InputDecoration(
+                            labelText: 'Стоп-биты',
+                            isDense: true,
+                          ),
+                          items: const [
+                            DropdownMenuItem(value: 1, child: Text('1')),
+                            DropdownMenuItem(value: 2, child: Text('2')),
+                          ],
+                          onChanged: (v) => _set('stop', v),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'Первый UART — UART1, второй — UART0 (S2) / UART2 (S3). '
+                    'RS-485: модуль MAX485, DE и RE вместе на RTS.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
-                'uart' => [_num('baud', 'Скорость', 2400, suffix: 'бод')],
                 _ => const <Widget>[],
               },
             ],
@@ -742,12 +1104,16 @@ class _SignalDialog extends StatefulWidget {
     required this.pins,
     required this.signals,
     required this.images,
+    this.modules = const [],
+    this.catalog = const [],
   });
 
   final Map<String, dynamic> draft;
   final List<Map<String, dynamic>> pins;
   final List<({String id, String name})> signals;
   final List<String> images;
+  final List<Map<String, dynamic>> modules;
+  final List<ModType> catalog;
 
   @override
   State<_SignalDialog> createState() => _SignalDialogState();
@@ -875,15 +1241,12 @@ class _SignalDialogState extends State<_SignalDialog> {
               const Divider(),
               Text('Откуда берётся', style: t.textTheme.titleSmall),
               DropdownButtonFormField<String>(
-                initialValue: srcNames.containsKey(st) && st != 'module'
-                    ? st
-                    : 'manual',
+                initialValue: srcNames.containsKey(st) ? st : 'manual',
                 isExpanded: true,
                 decoration: const InputDecoration(isDense: true),
                 items: [
                   for (final e in srcNames.entries)
-                    if (e.key != 'module')
-                      DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    DropdownMenuItem(value: e.key, child: Text(e.value)),
                 ],
                 onChanged: (v) =>
                     setState(() => s['src'] = <String, dynamic>{'type': v}),
@@ -910,6 +1273,7 @@ class _SignalDialogState extends State<_SignalDialog> {
                   ],
                   onChanged: (v) => _set(src, 'pin', v),
                 ),
+              if (st == 'module') ..._moduleSource(context),
               if (st == 'signal') ...[
                 DropdownButtonFormField<String>(
                   initialValue: widget.signals.any((x) => x.id == src['signal'])
@@ -1033,6 +1397,61 @@ class _SignalDialogState extends State<_SignalDialog> {
         ),
       ],
     );
+  }
+
+  List<Widget> _moduleSource(BuildContext context) {
+    final mods = widget.modules;
+    if (mods.isEmpty) {
+      return [
+        Text(
+          'Сначала добавьте модуль в разделе «Модули».',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ];
+    }
+    final cur = mods.where((m) => m['id'] == src['module']).firstOrNull;
+    final ty = cur == null
+        ? null
+        : widget.catalog.where((c) => c.type == cur['type']).firstOrNull;
+    final outs = ty?.outs ?? const <ModOut>[];
+    return [
+      DropdownButtonFormField<String>(
+        initialValue: cur == null ? null : '${cur['id']}',
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Модуль', isDense: true),
+        items: [
+          for (final m in mods)
+            DropdownMenuItem(
+              value: '${m['id']}',
+              child: Text('${m['name'] ?? m['id']}'),
+            ),
+        ],
+        onChanged: (v) => setState(() {
+          src['module'] = v;
+          src.remove('out');
+        }),
+      ),
+      if (cur != null)
+        DropdownButtonFormField<String>(
+          initialValue: outs.any((o) => o.name == src['out'])
+              ? src['out'] as String
+              : null,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Выход', isDense: true),
+          items: [
+            for (final o in outs)
+              DropdownMenuItem(
+                value: o.name,
+                child: Text('${o.label} (${o.value ? 'число' : 'вкл/выкл'})'),
+              ),
+          ],
+          onChanged: (v) => setState(() {
+            src['out'] = v;
+            final o = outs.where((x) => x.name == v).firstOrNull;
+            if (o != null) s['kind'] = o.value ? 'value' : 'bool';
+          }),
+        ),
+    ];
   }
 
   Widget _bind(
@@ -1261,6 +1680,90 @@ class _SignalDialogState extends State<_SignalDialog> {
           ],
         ),
       ),
+    );
+  }
+}
+
+// ==================================================================== my presets
+
+class _MyPresetsDialog extends StatefulWidget {
+  const _MyPresetsDialog();
+
+  @override
+  State<_MyPresetsDialog> createState() => _MyPresetsDialogState();
+}
+
+class _MyPresetsDialogState extends State<_MyPresetsDialog> {
+  List<SavedPreset>? _list;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<void> _reload() async {
+    final l = await PresetStore.list();
+    if (mounted) setState(() => _list = l);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final l = _list;
+    return AlertDialog(
+      title: const Text('Мои пресеты'),
+      content: SizedBox(
+        width: 460,
+        child: l == null
+            ? const LinearProgressIndicator()
+            : l.isEmpty
+            ? Text(
+                'Пока пусто. Соберите схему и выберите «Сохранить в мои пресеты».',
+                style: t.textTheme.bodySmall,
+              )
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final p in l)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.bookmark),
+                      title: Text(p.name),
+                      subtitle: Text(
+                        '${p.modified.day.toString().padLeft(2, '0')}.'
+                        '${p.modified.month.toString().padLeft(2, '0')}.'
+                        '${p.modified.year} '
+                        '${p.modified.hour.toString().padLeft(2, '0')}:'
+                        '${p.modified.minute.toString().padLeft(2, '0')}',
+                      ),
+                      onTap: () async {
+                        try {
+                          final j = await PresetStore.load(p);
+                          if (context.mounted) Navigator.pop(context, j);
+                        } catch (e) {
+                          if (context.mounted) showError(context, e);
+                        }
+                      },
+                      trailing: IconButton(
+                        tooltip: 'Удалить',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          await PresetStore.delete(p);
+                          _reload();
+                        },
+                      ),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Закрыть'),
+        ),
+      ],
     );
   }
 }

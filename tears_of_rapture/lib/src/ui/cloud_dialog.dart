@@ -59,8 +59,10 @@ class _CloudDialogState extends State<CloudDialog> {
     super.dispose();
   }
 
+  String? _saveError;
+
   Future<void> _save({bool off = false}) async {
-    await widget.registry.setCloudConfig(
+    final err = await widget.registry.setCloudConfig(
       off
           ? null
           : CloudConfig(
@@ -70,7 +72,15 @@ class _CloudDialogState extends State<CloudDialog> {
               pass: _pass.text,
             ),
     );
-    if (mounted) Navigator.pop(context);
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _saveError = err;
+        _edit = false;
+      });
+      return;
+    }
+    Navigator.pop(context);
   }
 
   @override
@@ -94,18 +104,28 @@ class _CloudDialogState extends State<CloudDialog> {
                     hub == null || !hub.config.isSet
                         ? 'Брокер не задан. Введите данные своего брокера EMQX: '
                               'адрес (Overview → Address), порт TLS 8883, логин и пароль '
-                              '(Access Control → Authentication). Они хранятся в '
-                              'связке ключей системы, не в файлах.'
+                              '(Access Control → Authentication). Они хранятся в данных '
+                              'приложения на этом устройстве и переживают пересборки.'
                         : hub.connected
-                        ? 'Приложение подключено к облаку.'
+                        ? 'Приложение подключено к облаку (${hub.via}).'
                         : (hub.error ?? 'Подключаюсь…'),
                   ),
+                  if (_saveError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        '$_saveError. Данные работают до закрытия приложения.',
+                        style: t.textTheme.bodySmall?.copyWith(
+                          color: t.colorScheme.error,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   Text(
                     online.isEmpty
-                        ? 'Контроллеров в облаке пока нет. Чтобы контроллер появился, '
-                              'на его странице в разделе «Облако (EMQX)» введите те же '
-                              'адрес, логин и пароль (нужны прошивка rapture и Wi-Fi).'
+                        ? 'Контроллеров в облаке пока нет. Контроллер получит эти данные сам, '
+                              'когда приложение увидит его по USB или Wi-Fi (нужны прошивка '
+                              'rapture и Wi-Fi с интернетом).'
                         : 'В облаке: ${online.map((p) => p.name.isEmpty ? p.id : p.name).join(', ')}',
                     style: t.textTheme.bodySmall,
                   ),

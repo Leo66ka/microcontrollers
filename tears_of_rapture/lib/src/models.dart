@@ -281,6 +281,10 @@ class DisplayConfig {
     this.allItems = const [],
     this.tzOffsetMin = 0,
     this.screenOn = true,
+    this.pageS,
+    this.dimS,
+    this.dimLevel,
+    this.wakeOnChange,
   });
 
   DisplayConfig.fromJson(Map<String, dynamic> j)
@@ -291,7 +295,13 @@ class DisplayConfig {
       logLines = _i(j['log_lines']),
       wake = [for (final x in (j['wake'] as List? ?? const [])) '$x'],
       tzOffsetMin = _i(j['tz_offset_min']),
-      screenOn = _b(j['screen_on']);
+      screenOn = _b(j['screen_on']),
+      pageS = j['page_s'] is num ? _i(j['page_s']) : null,
+      dimS = j['dim_s'] is num ? _i(j['dim_s']) : null,
+      dimLevel = j['dim_level'] is num ? _i(j['dim_level']) : null,
+      wakeOnChange = j['wake_on_change'] is bool
+          ? j['wake_on_change'] as bool
+          : null;
 
   final List<String> items;
 
@@ -304,12 +314,21 @@ class DisplayConfig {
   final int tzOffsetMin;
   final bool screenOn;
 
+  /// rapture only (null on older programs): page flip period, dim after / to,
+  /// wake when a shown signal changes.
+  final int? pageS, dimS, dimLevel;
+  final bool? wakeOnChange;
+
   Map<String, dynamic> toArgs() => {
     'items': items,
     'timeout_s': timeoutS,
     'contrast': contrast,
     'log_lines': logLines,
     'wake': wake,
+    'page_s': ?pageS,
+    'dim_s': ?dimS,
+    'dim_level': ?dimLevel,
+    'wake_on_change': ?wakeOnChange,
   };
 }
 
@@ -333,6 +352,8 @@ const displayItems = <(String, String, String)>[
     'Шкала до отключения',
     'время до отключения без давления или до перезапуска',
   ),
+  ('signals', 'Сигналы', 'по строке на сигнал с пометкой «показывать»'),
+  ('wifi', 'Wi-Fi: сеть и уровень', 'имя сети и сигнал в дБм'),
   ('conn', 'Подключение Wi-Fi / USB', ''),
   ('ip', 'IP-адрес', ''),
   ('time', 'Время и дата', 'из интернета или из приложения'),

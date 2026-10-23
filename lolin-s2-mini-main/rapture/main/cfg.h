@@ -12,7 +12,9 @@
  *     {"type":"ws2812", "gpio":18, "count":64, "width":8, "height":8, "serpentine":true,
  *                       "order":"GRB", "brightness":40, "fx":{...base effect...}},
  *     {"type":"i2c", "gpio":[11,12], "device":"ssd1306", "addr":60},
- *     {"type":"uart","gpio":[17,18], "baud":2400}
+ *     {"type":"uart","gpio":[17,18], "baud":2400, "rts":16, "cts":21,
+ *                    "mode":"plain"|"flow"|"rs485", "parity":"none"|"even"|"odd", "stop":1|2}
+ *       (up to two uart entries: UART1, then UART0 on the S2 / UART2 on the S3)
  *   ],
  *   "signals": [                                logical values with a name and an icon
  *     {"id":"pump", "name":"Насос", "icon":"water_drop", "kind":"bool",
@@ -82,7 +84,7 @@ typedef struct {
 
 typedef struct {
     pin_type_t type;
-    uint8_t  gpio[3];       /* first one names the pin; rgb r,g,b; i2c sda,scl; uart tx,rx */
+    uint8_t  gpio[4];       /* first one names the pin; rgb r,g,b; i2c sda,scl; uart tx,rx(,rts)(,cts) */
     uint8_t  ngpio;
     char     label[64];   /* UTF-8: 31 Cyrillic letters */
     bool     active_low;    /* in / out / pwm, rgb: common anode */
@@ -102,6 +104,10 @@ typedef struct {
     char     device[12];    /* i2c */
     uint8_t  addr;
     uint32_t baud;          /* uart */
+    int8_t   rts, cts;      /* uart: extra pins (also in gpio[]), -1 = none */
+    uint8_t  uart_mode;     /* 0 plain, 1 RTS/CTS flow control, 2 RS-485 (RTS = DE/RE) */
+    uint8_t  parity;        /* 0 none, 1 even, 2 odd */
+    bool     stop2;         /* two stop bits (DMX) */
 } pin_cfg_t;
 
 typedef enum { SRC_MANUAL, SRC_PIN, SRC_SIGNAL, SRC_MODULE } src_type_t;
@@ -154,8 +160,17 @@ typedef struct cfg {
 void cfg_init(void);                  /* load from the store (or the default preset) and apply */
 const cfg_t *cfg_get(void);
 cJSON *cfg_json(void);                /* copy of the current preset */
+uint32_t cfg_rev(void);               /* changes whenever another preset is applied */
+/* Parts of the preset for modular sync: hashes {"name","pins","signals","images",
+ * "modules", "module":{id: hash}}, and the asked parts ["pins", "module:<id>", ...] */
+cJSON *cfg_parts_json(void);
+cJSON *cfg_parts_get(cJSON *names);
+/* new parameters for one module: only it restarts */
+const char *cfg_module_set(const char *id, cJSON *params);
+const char *cfg_name(void);           /* the preset's name */
 const char *cfg_set_json(cJSON *preset, bool save);   /* check + apply (+ store); NULL = ok */
-const char *cfg_patch(cJSON *part, bool save);        /* replace top-level keys (pins/signals/images/...) */
+const char *cfg_patch(cJSON *part, bool save);        /* replace top-level keys (pins/signals/images/...),
+                                                         "<part>_upsert" [entries], "<part>_remove" [ids] */
 
 int cfg_pin_index(int gpio);          /* entry that owns this GPIO, -1 */
 int cfg_signal_index(const char *id); /* -1 */
