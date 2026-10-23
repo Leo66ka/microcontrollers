@@ -7,6 +7,7 @@ import '../registry.dart';
 import '../programs/library.dart';
 import 'cloud_dialog.dart';
 import 'device_page.dart';
+import 'presets_page.dart';
 import 'programs_page.dart';
 import 'widgets.dart';
 
@@ -125,7 +126,7 @@ class _HomePageState extends State<HomePage> {
                   )
                 : list;
             return DefaultTabController(
-              length: 2,
+              length: 3,
               child: Scaffold(
                 appBar: AppBar(
                   title: const Text('Tears Of Rapture'),
@@ -135,6 +136,7 @@ class _HomePageState extends State<HomePage> {
                         icon: Icon(Icons.developer_board),
                         text: 'Контроллеры',
                       ),
+                      Tab(icon: Icon(Icons.bookmarks), text: 'Пресеты'),
                       Tab(icon: Icon(Icons.memory), text: 'Программы'),
                     ],
                   ),
@@ -152,6 +154,7 @@ class _HomePageState extends State<HomePage> {
                   physics: const NeverScrollableScrollPhysics(),
                   children: [
                     controllers,
+                    PresetsView(registry: reg),
                     ProgramsView(library: widget.library, registry: reg),
                   ],
                 ),

@@ -20,6 +20,7 @@ import 'rapture/signals_panel.dart';
 import 'signal_card.dart';
 import 'board_cloud_card.dart';
 import 'rapture/modules_panel.dart';
+import 'rapture/preset_bar.dart';
 import 'rapture/timers_card.dart';
 import 'widgets.dart';
 import 'zap_view.dart';
@@ -93,6 +94,7 @@ class _DeviceViewState extends State<DeviceView> {
           final left = d.isRapture
               ? [
                   _header(context),
+                  PresetBar(device: d, run: _run),
                   SignalsPanel(device: d, run: _run),
                   TimersPanel(device: d, run: _run),
                   ModulesPanel(device: d, run: _run),
