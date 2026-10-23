@@ -57,7 +57,10 @@ class CloudConfig {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_key);
       if (raw != null) return _parse(raw);
-      // earlier versions kept it in the keychain: move it over once
+      // earlier versions kept it in the keychain: move it over, one try only
+      // (macOS asks for the login password; "Deny" must not ask again)
+      if (prefs.getBool('cloud_keychain_checked') == true) return empty;
+      await prefs.setBool('cloud_keychain_checked', true);
       const old = FlutterSecureStorage(
         mOptions: MacOsOptions(usesDataProtectionKeychain: false),
       );
