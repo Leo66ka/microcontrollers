@@ -393,7 +393,7 @@ class _ProgramCard extends StatelessWidget {
 
 extension _UpdateAll on _ProgramCard {
   /// Every board on Wi-Fi that runs this program gets the new build (its own
-  /// chip's), one after another. Settings and the preset stay.
+  /// chip's): builds per chip first, then all uploads at once. Settings and the preset stay.
   Future<void> _updateAll(BuildContext context) async {
     final boards = [
       for (final d in registry.sorted)
@@ -422,44 +422,78 @@ extension _UpdateAll on _ProgramCard {
                 ? 'ы'
                 : ''} по Wi-Fi',
         job: (log, progress) async {
-          var ok = 0;
-          for (var i = 0; i < picked.length; i++) {
-            final d = picked[i];
-            final chip = d.info?.chipTarget ?? program.target;
-            log(
-              '— ${d.name} (${chip.toUpperCase()}) ${i + 1}/${picked.length}',
-            );
-            try {
-              if (!program.isBuiltFor(chip)) {
-                progress(
-                  FlashProgress()..stage = 'Сборка для ${chip.toUpperCase()}',
-                );
-                if (!await library.build(program, log, target: chip)) {
-                  log('✗ сборка не удалась');
-                  continue;
-                }
-              }
-              final img = program.readImageFor(chip);
-              if (img == null) {
-                log('✗ нет собранного файла для $chip');
+          // 1. one build per chip type, in turn (a build already uses every core)
+          final chips = {
+            for (final d in picked) d.info?.chipTarget ?? program.target,
+          };
+          final built = <String>{};
+          for (final chip in chips) {
+            if (!program.isBuiltFor(chip)) {
+              progress(
+                FlashProgress()..stage = 'Сборка для ${chip.toUpperCase()}',
+              );
+              log('> сборка для ${chip.toUpperCase()}');
+              if (!await library.build(program, log, target: chip)) {
+                log('✗ сборка для ${chip.toUpperCase()} не удалась');
                 continue;
               }
-              void onChange() => progress(
-                FlashProgress()
-                  ..stage = '${d.name}: ${d.otaStage ?? 'готово'}'
-                  ..value = d.otaProgress < 1 ? d.otaProgress : null,
-              );
-              d.addListener(onChange);
-              try {
-                log('✓ ${await d.updateFirmware(img)}');
-                ok++;
-              } finally {
-                d.removeListener(onChange);
-              }
-            } catch (e) {
-              log('✗ $e');
             }
+            if (program.readImageFor(chip) != null) built.add(chip);
           }
+          // 2. all boards at once: upload, restart, wait for each to come back
+          final share = <String, double>{for (final d in picked) d.id: 0};
+          void show() {
+            final v =
+                share.values.fold<double>(0, (a, b) => a + b) / share.length;
+            progress(
+              FlashProgress()
+                ..stage = [
+                  for (final d in picked)
+                    '${d.name} ${(share[d.id]! * 100).round()}%',
+                ].join(' · ')
+                ..value = v,
+            );
+          }
+
+          log(
+            '— обновляю одновременно: ${picked.map((d) => d.name).join(', ')}',
+          );
+          final results = await Future.wait([
+            for (final d in picked)
+              () async {
+                final chip = d.info?.chipTarget ?? program.target;
+                final img = built.contains(chip)
+                    ? program.readImageFor(chip)
+                    : null;
+                if (img == null) {
+                  log(
+                    '✗ ${d.name}: нет собранного файла для ${chip.toUpperCase()}',
+                  );
+                  return false;
+                }
+                void onChange() {
+                  // upload is 0..0.9, the restart and reconnect the rest
+                  share[d.id] = d.otaProgress < 1 ? d.otaProgress * 0.9 : 0.95;
+                  show();
+                }
+
+                d.addListener(onChange);
+                try {
+                  log('✓ ${d.name}: ${await d.updateFirmware(img)}');
+                  share[d.id] = 1;
+                  show();
+                  return true;
+                } catch (e) {
+                  log('✗ ${d.name}: $e');
+                  share[d.id] = 1;
+                  show();
+                  return false;
+                } finally {
+                  d.removeListener(onChange);
+                }
+              }(),
+          ]);
+          final ok = results.where((r) => r).length;
           log(
             ok == picked.length
                 ? 'Готово: обновлены все ($ok)'
@@ -502,7 +536,7 @@ class _PickBoardsState extends State<_PickBoards> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Каждая плата получит сборку под свой чип (S2 / S3 / C3 / C6) по Wi-Fi, по очереди. '
+                'Каждая плата получит сборку под свой чип (S2 / S3 / C3 / C6) по Wi-Fi, все одновременно. '
                 'Настройки, Wi-Fi, облако и пресет остаются.',
                 style: t.textTheme.bodySmall,
               ),

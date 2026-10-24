@@ -420,6 +420,13 @@ class _DeviceViewState extends State<DeviceView> {
             ].join(' · '),
             style: t.textTheme.bodySmall,
           ),
+          if ('${h['state'] ?? ''}'.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'За секунду до этого: ${h['state']}',
+              style: t.textTheme.bodySmall,
+            ),
+          ],
           if (log.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(

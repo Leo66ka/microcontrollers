@@ -94,9 +94,10 @@ static int bus_gpios(const mod_cfg_t *m, int *o, int max)
 
 static void send(bus_t *s, int type, uint16_t h, float v)
 {
-    twai_message_t f = {.identifier = (uint32_t)(type << 7 | s->node), .data_length_code = type == T_HELLO ? 1 : 6};
+    twai_message_t f = {.identifier = (uint32_t)(type << 7 | s->node), .data_length_code = type == T_HELLO ? 2 : 6};
     if (type == T_HELLO) {
-        f.data[0] = s->master_us == 0;   /* 1 = "I need everything" */
+        f.data[0] = !s->master && s->master_us == 0;   /* 1 = "I need everything" */
+        f.data[1] = s->master;                         /* 1 = "I am the main board" */
     } else {
         f.data[0] = (uint8_t)h;
         f.data[1] = (uint8_t)(h >> 8);
@@ -186,6 +187,7 @@ static void receive(bus_t *s, const twai_message_t *f, int64_t now)
     s->seen_us[node] = now;
     if (type == T_HELLO) {
         if (s->master && f->data_length_code >= 1 && f->data[0]) s->rr = 0, s->rr_ms = 1000;   /* resend all now */
+        if (!s->master && f->data_length_code >= 2 && f->data[1]) s->master_us = now;          /* the main board is here */
         return;
     }
     if (f->data_length_code < 6) return;

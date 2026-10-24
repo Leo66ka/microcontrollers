@@ -49,8 +49,9 @@ class HttpLink implements ControllerLink {
           req.contentLength = bytes.length;
           req.add(bytes);
           final resp = await _quiet(req.close()).timeout(timeout);
-          final text = await _quiet(resp.transform(utf8.decoder).join())
-              .timeout(timeout);
+          final text = await _quiet(
+            resp.transform(const Utf8Decoder(allowMalformed: true)).join(),
+          ).timeout(timeout);
           if (resp.statusCode != 200) {
             throw LinkException('HTTP ${resp.statusCode}');
           }
@@ -103,7 +104,9 @@ class HttpLink implements ControllerLink {
           }
           final resp = await _quiet(req.close())
               .timeout(const Duration(seconds: 60));
-          final text = await resp.transform(utf8.decoder).join();
+          final text = await resp
+              .transform(const Utf8Decoder(allowMalformed: true))
+              .join();
           final data = _unwrap(jsonDecode(text));
           return data is Map
               ? data.cast<String, dynamic>()
