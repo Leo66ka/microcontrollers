@@ -3,6 +3,8 @@
  *
  * The ULP keeps running across a main-CPU reboot (software reset, panic,
  * watchdog). In that case we must NOT reload it, or the pump would glitch.
+ * It is started at boot on every S2 / S3 (ulp_link_init): it watches the main
+ * CPU and drives the square wave; the pump module only sets its pins.
  */
 #include <string.h>
 #include <inttypes.h>
@@ -129,11 +131,18 @@ static void ulp_watchdog_task(void *arg)
     }
 }
 
-bool ulp_link_start(const pump_config_t *cfg, const pump_pins_t *pins)
+static const pump_pins_t s_no_pins = {.flags = PF_DEFAULT};
+static const pump_config_t s_idle_cfg = {
+    .mode = MODE_AUTO, .debounce_ms = 300, .check_ms = 60000, .pause_ms = 1800000, .adc_delay_ms = 5000,
+};
+
+/* At boot: attach to the ULP that survived a reboot, or load it (no pump pins). */
+bool ulp_link_init(void)
 {
-    if (!s_lock) s_lock = xSemaphoreCreateMutex();
-    s_cfg_copy = *cfg;
-    s_pins = *pins;
+    if (s_lock) return s_attached;
+    s_lock = xSemaphoreCreateMutex();
+    s_cfg_copy = s_idle_cfg;
+    s_pins = s_no_pins;
 
     esp_reset_reason_t rr = esp_reset_reason();
     bool warm = rr != ESP_RST_POWERON && rr != ESP_RST_EXT && rr != ESP_RST_BROWNOUT &&
@@ -146,18 +155,23 @@ bool ulp_link_start(const pump_config_t *cfg, const pump_pins_t *pins)
     if (attach) {
         s_attached = true;
         ESP_LOGW(TAG, "ULP survived reboot (reason %d): attached, pump control was not interrupted", rr);
-        ulp_link_set_config(cfg);
     } else {
         ESP_LOGI(TAG, "starting ULP (reset reason %d, image crc %08" PRIx32 ")", rr, crc);
-        load_and_run(cfg, crc, bin_size);
+        U32(ulp_wdt_fired) = 0;
+        load_and_run(&s_idle_cfg, crc, bin_size);
     }
-    static bool wdt_started;
-    if (!wdt_started) {
-        wdt_started = true;
-        xTaskCreate(ulp_watchdog_task, "ulp_wdt", 3072, NULL, 7, NULL);
-    }
+    xTaskCreate(ulp_watchdog_task, "ulp_wdt", 3072, NULL, 7, NULL);
     s_running = true;
     return attach;
+}
+
+/* The pump module: its settings and pins (the ULP is already running). */
+bool ulp_link_start(const pump_config_t *cfg, const pump_pins_t *pins)
+{
+    ulp_link_init();
+    ulp_link_set_pins(pins);
+    ulp_link_set_config(cfg);
+    return s_attached;
 }
 
 bool ulp_link_attached(void)
@@ -306,15 +320,44 @@ void ulp_link_active_pins(pump_pins_t *p)
     p->adc      = s_pins.adc;
 }
 
-/* the pump module was removed: stop the ULP and give its pins back */
+/* the pump module was removed: the ULP gives its pins back and keeps running */
 void ulp_link_stop(void)
 {
-    if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY);
-    s_running = false;
-    ulp_riscv_halt();
-    U32(ulp_magic) = 0;
-    s_loaded_ulp_crc = 0;
-    if (s_lock) xSemaphoreGive(s_lock);
+    if (!s_lock) return;
+    ulp_link_set_pins(&s_no_pins);
+    ulp_link_set_config(&s_idle_cfg);
 }
+
+/* ------------------------------------------------------------------ watchdog, square wave */
+
+void ulp_link_feed_main(void)
+{
+    if (s_running) U32(ulp_main_beat) = U32(ulp_main_beat) + 1;
+}
+
+void ulp_link_set_wdt(uint32_t ms)
+{
+    if (!s_running) return;
+    U32(ulp_main_beat) = U32(ulp_main_beat) + 1;   /* the time starts now */
+    U32(ulp_cfg_wdt_ms) = ms;
+}
+
+uint32_t ulp_link_wdt_fired(void)
+{
+    if (!s_running || !U32(ulp_wdt_fired)) return 0;
+    U32(ulp_wdt_fired) = 0;
+    return U32(ulp_wdt_resets);
+}
+
+uint32_t ulp_link_wdt_resets(void) { return s_running ? U32(ulp_wdt_resets) : 0; }
+
+void ulp_link_set_square(uint32_t pin, uint32_t half_ms)
+{
+    if (!s_running) return;
+    U32(ulp_cfg_sq_half_ms) = half_ms;
+    U32(ulp_cfg_sq_pin) = pin;
+}
+
+uint32_t ulp_link_square_pin(void) { return s_running ? U32(ulp_act_sq_pin) : 0; }
 
 bool ulp_link_running(void) { return s_running; }

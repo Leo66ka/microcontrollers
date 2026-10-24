@@ -19,6 +19,7 @@
 #include "serial_api.h"
 #include "settings.h"
 #include "tg.h"
+#include "health.h"
 
 static const char *TAG = "main";
 
@@ -41,6 +42,7 @@ void app_main(void)
     clock_init();
     cfg_init();          /* pins, signals, LEDs from the stored preset */
     serial_api_start();  /* USB: logs + JSON API */
+    health_start();      /* hang protection: supervisor, task watchdog, ULP watchdog */
     ESP_LOGI(TAG, "Rapture fw %s, id %s", FW_VERSION, device_id());
     display_start();
     net_start();

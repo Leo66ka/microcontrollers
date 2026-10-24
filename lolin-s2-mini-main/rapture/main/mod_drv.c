@@ -10,7 +10,7 @@ extern const mod_drv_t DRV_SERVO, DRV_BUZZER, DRV_STEPPER;
 extern const mod_drv_t DRV_ENCODER, DRV_SMART_BUTTON, DRV_KEYPAD, DRV_TOUCH;
 extern const mod_drv_t DRV_UART_LINK, DRV_MODBUS, DRV_IR, DRV_I2C_SCAN, DRV_DMX;
 extern const mod_drv_t DRV_SCHEDULE, DRV_CYCLE, DRV_SUN, DRV_SLEEP, DRV_TIMERS;
-extern const mod_drv_t DRV_REMOTE, DRV_BUS;
+extern const mod_drv_t DRV_REMOTE, DRV_BUS, DRV_ULP_SQUARE;
 extern const mod_drv_t DRV_MATH, DRV_COUNTER, DRV_PID, DRV_THERMOSTAT;
 
 static const mod_drv_t *const DRIVERS[] = {
@@ -19,7 +19,7 @@ static const mod_drv_t *const DRIVERS[] = {
     &DRV_ENCODER, &DRV_SMART_BUTTON, &DRV_KEYPAD, &DRV_TOUCH,
     &DRV_UART_LINK, &DRV_MODBUS, &DRV_IR, &DRV_I2C_SCAN, &DRV_DMX,
     &DRV_TIMERS, &DRV_SCHEDULE, &DRV_CYCLE, &DRV_SUN, &DRV_SLEEP,
-    &DRV_REMOTE, &DRV_BUS,
+    &DRV_REMOTE, &DRV_BUS, &DRV_ULP_SQUARE,
     &DRV_MATH, &DRV_COUNTER, &DRV_PID, &DRV_THERMOSTAT,
 };
 

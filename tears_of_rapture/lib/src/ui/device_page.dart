@@ -272,7 +272,12 @@ class _DeviceViewState extends State<DeviceView> {
         'device',
         'Контроллер',
         Icons.info_outline,
-        () => _deviceCard(context),
+        () => Column(
+          children: [
+            if (d.info?.lastHang != null) _hangCard(context, d.info!.lastHang!),
+            _deviceCard(context),
+          ],
+        ),
       ),
     ];
     final debug = [
@@ -386,6 +391,64 @@ class _DeviceViewState extends State<DeviceView> {
     );
   }
 
+  /// What the board's hang protection recorded before its last restart.
+  Widget _hangCard(BuildContext context, Map<String, dynamic> h) {
+    final t = Theme.of(context);
+    final up = (h['uptime_s'] as num?)?.toInt() ?? 0;
+    final log = [for (final l in (h['log'] as List? ?? const [])) '$l'];
+    return SectionCard(
+      title: 'Перезапуск после зависания',
+      icon: Icons.warning_amber,
+      trailing: TextButton(
+        onPressed: d.online
+            ? () => _run(() async {
+                await d.command('clear_hang');
+                await d.refreshInfo();
+              }, 'Отчёт удалён')
+            : null,
+        child: const Text('Забыть'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${h['reason'] ?? '?'}', style: t.textTheme.bodyLarge),
+          const SizedBox(height: 4),
+          Text(
+            [
+              if (up > 0) 'проработал ${fmtDuration(up * 1000)}',
+              'таких перезапусков с включения: ${h['count'] ?? 1}',
+            ].join(' · '),
+            style: t.textTheme.bodySmall,
+          ),
+          if (log.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Последние строки журнала перед этим:',
+              style: t.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 4),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.black,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: SelectableText(
+                log.join('\n'),
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                  color: Colors.white70,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   // ---------------------------------------------------------------- header
 
   Widget _header(BuildContext context) {
@@ -469,6 +532,7 @@ class _DeviceViewState extends State<DeviceView> {
                   child: Text(
                     d.online
                         ? 'на связи через ${d.link?.kind.label} (${d.link?.address})'
+                              '${d.info?.lastHang != null ? '  ·  ⚠ был перезапуск после зависания (см. «Контроллер»)' : ''}'
                         : 'нет связи${d.lastError != null ? ': ${d.lastError}' : ''}',
                     style: t.textTheme.bodySmall,
                   ),

@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "health.h"
 #include "cJSON.h"
 #include "esp_app_desc.h"
 #include "esp_attr.h"
@@ -128,6 +129,7 @@ static cJSON *info_json(void)
     cJSON_AddStringToObject(w, "mdns", ni.hostname);
     cJSON_AddStringToObject(o, "date", esp_app_get_description()->date);
     ota_info_json(o);
+    cJSON_AddItemToObject(o, "health", health_json());
     cJSON_AddItemToObject(o, "cloud", cloud_status_json());
     return o;
 }
@@ -343,6 +345,7 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
         return cfg_parts_json();
     }
     if (!strcmp(cmd, "get_hw"))     return hw_json();
+    if (!strcmp(cmd, "clear_hang")) { health_clear(); return cJSON_CreateString("ok"); }
     if (!strcmp(cmd, "mod_catalog")) {
         uint32_t off = 0, len = 3072;
         get_u32(req, "off", &off);

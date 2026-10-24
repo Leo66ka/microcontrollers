@@ -36,9 +36,13 @@ class HttpLink implements ControllerLink {
     return _queue.run(
       () => _guarded(() async {
         final body = jsonEncode({...args, 'id': _nextId++, 'cmd': cmd});
+        HttpClientRequest? req;
         try {
           final uri = Uri(scheme: 'http', host: host, port: port, path: '/api');
-          final req = await _quiet(_client.postUrl(uri)).timeout(timeout);
+          req = await _quiet(_client.postUrl(uri)).timeout(timeout);
+          // One connection per request, closed after the reply: the controller
+          // has only ~10 sockets, idle kept-alive ones would use them up.
+          req.persistentConnection = false;
           // The ESP32 HTTP server does not accept chunked bodies: always send Content-Length.
           final bytes = utf8.encode(body);
           req.headers.contentType = ContentType.json;
@@ -52,6 +56,8 @@ class HttpLink implements ControllerLink {
           }
           return _unwrap(jsonDecode(text));
         } on TimeoutException {
+          // drop the connection: left open it would hold a socket on the controller
+          req?.abort();
           throw LinkException('no answer from $address');
         } on SocketException catch (e) {
           throw LinkException('network: ${e.osError?.message ?? e.message}');
@@ -84,6 +90,7 @@ class HttpLink implements ControllerLink {
             query: allowOther ? 'allow_other=1' : null,
           );
           final req = await client.postUrl(uri);
+          req.persistentConnection = false;
           req.headers.contentType = ContentType.binary;
           req.contentLength =
               image.length; // the ESP32 server needs Content-Length

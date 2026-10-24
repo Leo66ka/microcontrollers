@@ -1,5 +1,6 @@
 #include <string.h>
 #include <stdlib.h>
+#include "health.h"
 #include "esp_log.h"
 #include "esp_wifi.h"
 #include "esp_event.h"
@@ -384,6 +385,7 @@ static void monitor_task(void *arg)
     int64_t next_check = 0;
     bool was_conn = false;
     for (;;) {
+        health_beat(HB_NET);
         int64_t now = esp_timer_get_time();
         bool live = now < s_live_until;
         if (s_connected != was_conn) {
@@ -535,8 +537,12 @@ static esp_err_t send_api(httpd_req_t *req, const char *body)
     char *out = api_handle(body, "http");
     cors(req);
     httpd_resp_set_type(req, "application/json");
+    /* one request per connection: idle kept-alive sockets of apps would use up
+     * the ~10 sockets of the chip, then nobody gets in */
+    httpd_resp_set_hdr(req, "Connection", "close");
     esp_err_t e = httpd_resp_sendstr(req, out ? out : "{\"ok\":false,\"error\":\"oom\"}");
     free(out);
+    httpd_sess_trigger_close(req->handle, httpd_req_to_sockfd(req));
     return e;
 }
 

@@ -143,14 +143,6 @@ static void build(const mod_cfg_t *m, pump_config_t *cfg, pump_pins_t *pins)
     pins->flags = f;
 }
 
-/* a ULP left by another program (pump_controller) or by a removed module */
-static void halt_foreign(void)
-{
-    CLEAR_PERI_REG_MASK(RTC_CNTL_ULP_CP_TIMER_REG, RTC_CNTL_ULP_CP_SLP_TIMER_EN);
-    SET_PERI_REG_MASK(RTC_CNTL_COCPU_CTRL_REG, RTC_CNTL_COCPU_DONE);
-    SET_PERI_REG_MASK(RTC_CNTL_COCPU_CTRL_REG, RTC_CNTL_COCPU_SHUT_RESET_EN);
-}
-
 void pump_mod_init(void) {}
 
 void pump_mod_apply(const cfg_t *c, const mod_cfg_t *m)
@@ -167,9 +159,7 @@ void pump_mod_apply(const cfg_t *c, const mod_cfg_t *m)
                 if (rtc_gpio_is_valid_gpio(g[k])) { rtc_gpio_hold_dis(g[k]); rtc_gpio_deinit(g[k]); }
                 gpio_reset_pin(g[k]);   /* the pump output goes off */
             }
-            ESP_LOGW(TAG, "pump module removed: ULP stopped");
-        } else {
-            halt_foreign();
+            ESP_LOGW(TAG, "pump module removed: pins released, the ULP keeps watching");
         }
         memset(&s_st, 0, sizeof(s_st));
         return;

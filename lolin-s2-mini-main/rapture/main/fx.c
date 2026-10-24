@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "health.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -485,6 +486,7 @@ static void fx_task(void *arg)
     TickType_t last = xTaskGetTickCount();
     while (1) {
         vTaskDelayUntil(&last, pdMS_TO_TICKS(FRAME_MS));
+        health_beat(HB_FX);
         xSemaphoreTake(s_lock, portMAX_DELAY);
         int64_t now = esp_timer_get_time();
         uint32_t t = (uint32_t)(now / 1000);

@@ -10,6 +10,7 @@
 #include <string.h>
 #include <sys/param.h>
 #include <stdlib.h>
+#include "health.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_app_format.h"
@@ -89,6 +90,7 @@ static esp_err_t h_ota(httpd_req_t *req)
 
     s_busy = true;
     s_progress = 0;
+    health_long_job(true);   /* flash writes: give the ULP watchdog more time */
     ESP_LOGW(TAG, "receiving %d bytes into %s (outputs are held)", req->content_len, target->label);
 
     esp_ota_handle_t h = 0;
@@ -140,6 +142,7 @@ static esp_err_t h_ota(httpd_req_t *req)
     if (begun) esp_ota_abort(h);
     s_busy = false;
     s_progress = -1;
+    health_long_job(false);
 
     if (err) {
         ESP_LOGE(TAG, "update failed: %s", err);
@@ -147,6 +150,7 @@ static esp_err_t h_ota(httpd_req_t *req)
     }
     ESP_LOGW(TAG, "update to %s %s (%s %s) written, rebooting the main CPU", new_desc.project_name, new_desc.version, new_desc.date, new_desc.time);
     esp_err_t e = reply(req, true, "written, rebooting", &new_desc);
+    health_stop_watch();   /* the new program may not feed the ULP; rapture turns it on again at boot */
     xTaskCreate(reboot_task, "ota_reboot", 2048, NULL, 5, NULL);
     return e;
 }

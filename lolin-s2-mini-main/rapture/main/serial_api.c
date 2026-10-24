@@ -15,6 +15,7 @@
 #include <stdarg.h>
 #include <string.h>
 #include <stdlib.h>
+#include "health.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -228,6 +229,7 @@ static void on_line_coding(int itf, cdcacm_event_t *event)
 void serial_api_reboot_to_bootloader(void)
 {
     ESP_LOGW("usb", "rebooting into ROM download mode for flashing (outputs are held)");
+    health_stop_watch();   /* the ROM loader does not feed the ULP watchdog */
     vTaskDelay(pdMS_TO_TICKS(50));
 #if USE_TINYUSB
     tinyusb_driver_uninstall();   /* host sees a clean disconnect */

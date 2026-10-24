@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include "health.h"
 #include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -185,6 +186,7 @@ static void display_task(void *arg)
     uint32_t seen = sig_changes();
     bool dimmed = false;
     while (1) {
+        health_beat(HB_DISPLAY);
         apply_hw();
         const display_cfg_t *c = &settings_get()->display;
         int64_t now = esp_timer_get_time();

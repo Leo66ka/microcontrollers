@@ -18,6 +18,12 @@
  *     like "no pressure". Ignored during runs started by the button or the app,
  *     and while the value is stale (main CPU not updating it).
  *
+ * Always running (also without the pump module), two more jobs:
+ *   - watchdog of the main CPU: it bumps main_beat while it is healthy; no beat
+ *     for cfg_wdt_ms -> the ULP resets the chip (software system reset: the ULP
+ *     and RTC memory survive, wdt_fired tells the main CPU why it restarted);
+ *   - square wave on cfg_sq_pin (half period cfg_sq_half_ms): shows the ULP lives.
+ *
  * Runs on its own: the pump stays protected even if the main CPU hangs,
  * reboots or is being updated. The main CPU talks to it only through the
  * shared 32-bit variables below (RTC slow memory, seen as ulp_<name>).
@@ -34,6 +40,7 @@
 #include <stdint.h>
 #include "ulp_riscv_utils.h"
 #include "ulp_riscv_gpio.h"
+#include "soc/rtc_cntl_reg.h"
 #include "../shared.h"
 
 
@@ -49,13 +56,20 @@ volatile uint32_t cfg_max_run_ms  = 0;         /* 0 = no limit */
 volatile uint32_t cfg_pause_ms    = 1800000;   /* 30 min, 0 = wait for a manual start */
 volatile uint32_t cfg_adc_min_mv   = 0;        /* 0 = low-level condition off */
 volatile uint32_t cfg_adc_delay_ms = 5000;
-/* pins (RTC GPIO 1..21 except 19/20; 0 = not wired) and their wiring, set from the app */
-volatile uint32_t cfg_pin_pressure = 14;
-volatile uint32_t cfg_pin_button   = 10;
-volatile uint32_t cfg_pin_pump     = 15;
-volatile uint32_t cfg_pin_state    = 8;
+/* pins (RTC GPIO 1..21 except 19/20; 0 = not wired) and their wiring, set by the
+ * pump module; none until then (the ULP runs on every board, pins stay free) */
+volatile uint32_t cfg_pin_pressure = 0;
+volatile uint32_t cfg_pin_button   = 0;
+volatile uint32_t cfg_pin_pump     = 0;
+volatile uint32_t cfg_pin_state    = 0;
 volatile uint32_t cfg_pin_flags    = PF_DEFAULT;
 volatile uint32_t cfg_seq         = 0;         /* bump after writing cfg_* */
+
+/* watchdog of the main CPU and the square wave (applied at once, no cfg_seq) */
+volatile uint32_t cfg_wdt_ms     = 0;          /* main CPU silent this long -> chip reset; 0 = off */
+volatile uint32_t main_beat      = 0;          /* bumped by the main CPU while it is healthy */
+volatile uint32_t cfg_sq_pin     = 0;          /* square wave output (RTC GPIO), 0 = off */
+volatile uint32_t cfg_sq_half_ms = 500;        /* half period: 500 ms = 1 Hz */
 
 /* analog level on GPIO13, written by the main CPU every ~250 ms */
 volatile uint32_t adc_mv  = 0;
@@ -92,6 +106,10 @@ volatile uint32_t low_level_ms   = 0;           /* RUN: time below adc_min_mv */
 volatile uint32_t adc_fresh      = 0;           /* 1 = adc_mv is being updated */
 volatile uint32_t low_count      = 0;           /* shutdowns by the low-level condition */
 volatile uint32_t total_on_s     = 0;           /* time with the pump enabled */
+volatile uint32_t wdt_resets     = 0;           /* chip resets done by the watchdog */
+volatile uint32_t wdt_fired      = 0;           /* 1 = the last reset was ours (main CPU clears it) */
+volatile uint32_t main_silent_ms = 0;           /* time since the last main_beat */
+volatile uint32_t act_sq_pin     = 0;
 
 /* ---------------- local state ---------------- */
 typedef struct {
@@ -203,6 +221,57 @@ static uint8_t read_input(uint32_t pin, uint32_t active_high_flag)
     return (act_pin_flags & active_high_flag) ? lvl : (uint8_t)!lvl;
 }
 
+/* square wave: re-wired when cfg_sq_pin changes, toggled every half period */
+static uint32_t s_sq_ms, s_sq_level;
+static void square_tick(void)
+{
+    uint32_t pin = valid_pin(cfg_sq_pin);
+    if (pin == act_pin_pressure || pin == act_pin_button || pin == act_pin_pump || pin == act_pin_state) {
+        pin = ULP_PIN_NONE;   /* the pump has it */
+    }
+    if (pin != act_sq_pin) {
+        if (act_sq_pin) {
+            ulp_riscv_gpio_output_level((gpio_num_t)act_sq_pin, 0);
+            release_pin(act_sq_pin);
+        }
+        if (pin) {
+            ulp_riscv_gpio_init((gpio_num_t)pin);
+            ulp_riscv_gpio_output_enable((gpio_num_t)pin);
+        }
+        act_sq_pin = pin;
+        s_sq_ms = 0;
+        s_sq_level = 0;
+    }
+    if (!act_sq_pin) return;
+    uint32_t half = clamp(cfg_sq_half_ms, TICK_MS, 600000);   /* up to 50 Hz */
+    s_sq_ms += TICK_MS;
+    if (s_sq_ms >= half) {
+        s_sq_ms = 0;
+        s_sq_level ^= 1;
+        ulp_riscv_gpio_output_level((gpio_num_t)act_sq_pin, (uint8_t)s_sq_level);
+    }
+}
+
+/* main CPU silent for cfg_wdt_ms: reset the chip (the ULP keeps running) */
+static uint32_t s_last_beat;
+static void watchdog_tick(void)
+{
+    uint32_t b = main_beat;
+    if (b != s_last_beat) {
+        s_last_beat = b;
+        main_silent_ms = 0;
+        return;
+    }
+    if (main_silent_ms < 0x7FFFFFFFu) main_silent_ms += TICK_MS;
+    uint32_t limit = cfg_wdt_ms;
+    if (limit && main_silent_ms >= limit) {
+        main_silent_ms = 0;
+        wdt_resets++;
+        wdt_fired = 1;
+        SET_PERI_REG_MASK(RTC_CNTL_OPTIONS0_REG, RTC_CNTL_SW_SYS_RST);
+    }
+}
+
 static uint32_t s_phase;
 static uint32_t s_timer;     /* ms in the current phase */
 static uint32_t s_no_press;  /* ms without pressure while running */
@@ -254,6 +323,8 @@ int main(void)
 
         heartbeat++;
         uptime_ms += TICK_MS;
+        watchdog_tick();
+        square_tick();
 
         /* --- config and commands from the main CPU --- */
         uint32_t seq = cfg_seq;

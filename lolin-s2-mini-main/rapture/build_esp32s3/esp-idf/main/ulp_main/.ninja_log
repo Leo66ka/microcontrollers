@@ -45,3 +45,13 @@
 1430	1469	1792771239938685125	ulp_main.h	9a364b176cc24c7f
 1430	1469	1792771239938685125	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.ld	9a364b176cc24c7f
 1430	1469	1792771239938685125	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.h	9a364b176cc24c7f
+3	6200	1792857548378508097	CMakeFiles/ulp_main.dir/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/main/ulp/main.c.obj	1fd117577311abcc
+6200	6236	1792857554575554543	ulp_main.elf	d1177c18632554e3
+6238	6252	1792857554627502912	ulp_main.bin	c33887afe1db0f96
+6238	6252	1792857554627502912	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.bin	c33887afe1db0f96
+6236	6252	1792857554627544286	ulp_main.sym	e58766d228668ac
+6236	6252	1792857554627544286	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.sym	e58766d228668ac
+6252	6294	1792857554665509810	ulp_main.ld	9a364b176cc24c7f
+6252	6294	1792857554665509810	ulp_main.h	9a364b176cc24c7f
+6252	6294	1792857554665509810	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.ld	9a364b176cc24c7f
+6252	6294	1792857554665509810	/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.h	9a364b176cc24c7f

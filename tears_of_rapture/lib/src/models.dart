@@ -72,6 +72,7 @@ class DeviceInfo {
       resetReason = _s(j['reset_reason']),
       freeHeap = _i(j['free_heap']),
       cloud = j['cloud'] is Map ? (j['cloud'] as Map) : null,
+      health = _m(j['health']),
       wifi = WifiInfo.fromJson(_m(j['wifi']));
 
   final String id;
@@ -90,6 +91,12 @@ class DeviceInfo {
   otaRolledBack; // the last update failed and the old firmware came back
   final int otaMaxSize;
   final String resetReason;
+
+  /// Hang protection: watchdogs and the last hang ("last_hang": reason, log).
+  final Map<String, dynamic> health;
+  Map<String, dynamic>? get lastHang => health['last_hang'] is Map
+      ? (health['last_hang'] as Map).cast<String, dynamic>()
+      : null;
 
   /// Remote access state (get_cloud), null on firmware without it.
   final Map? cloud;

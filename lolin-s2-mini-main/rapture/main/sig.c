@@ -1,5 +1,6 @@
 #include <math.h>
 #include <string.h>
+#include "health.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -215,6 +216,7 @@ static void sig_task(void *arg)
     TickType_t last = xTaskGetTickCount();
     while (1) {
         vTaskDelayUntil(&last, pdMS_TO_TICKS(TICK_MS));
+        health_beat(HB_SIG);
         io_poll(TICK_MS);
         mod_tick(TICK_MS);
         xSemaphoreTake(s_lock, portMAX_DELAY);

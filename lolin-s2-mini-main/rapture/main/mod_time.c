@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include "health.h"
 #include "driver/gpio.h"
 #include "soc/soc_caps.h"
 #if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
@@ -336,6 +337,7 @@ static void slp_go(slp_t *s, uint32_t seconds)
     if (s->hold) gpio_deep_sleep_hold_en();   /* outputs keep their level (they are held already) */
 #endif
     vTaskDelay(pdMS_TO_TICKS(200));           /* the last log line and replies go out */
+    health_stop_watch();                      /* asleep, the main CPU does not feed the ULP */
     esp_deep_sleep_start();
 }
 

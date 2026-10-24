@@ -2,7 +2,7 @@
 #pragma once
 
 #define ULP_MAGIC    0x50554D50u   /* "PUMP" */
-#define ULP_VERSION  5u            /* bump when the shared variable layout changes */
+#define ULP_VERSION  6u            /* bump when the shared variable layout changes */
 
 /* cfg_mode */
 #define MODE_OFF     0u

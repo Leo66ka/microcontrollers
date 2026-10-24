@@ -45,10 +45,21 @@ typedef struct {
     pump_config_t active;    /* config the ULP is really using */
 } pump_status_t;
 
-/* Start the ULP, or attach to it if it survived a main-CPU reboot.
+/* At boot: start the ULP, or attach to it if it survived a main-CPU reboot.
  * Returns true if it was already running. */
+bool ulp_link_init(void);
+/* The pump module's settings and pins; returns true if this boot attached. */
 bool ulp_link_start(const pump_config_t *cfg, const pump_pins_t *pins);
-void ulp_link_stop(void);
+void ulp_link_stop(void);   /* pump module removed: pins released, the ULP keeps running */
+
+/* Watchdog of the main CPU: feed while healthy; no feed for ms -> chip reset (0 = off). */
+void ulp_link_feed_main(void);
+void ulp_link_set_wdt(uint32_t ms);
+uint32_t ulp_link_wdt_fired(void);    /* total ULP resets if the last reset was one (clears it), else 0 */
+uint32_t ulp_link_wdt_resets(void);
+/* Square wave on an RTC GPIO (0 = off), half period in ms */
+void ulp_link_set_square(uint32_t pin, uint32_t half_ms);
+uint32_t ulp_link_square_pin(void);
 bool ulp_link_running(void);
 
 esp_err_t ulp_link_set_config(const pump_config_t *cfg);
