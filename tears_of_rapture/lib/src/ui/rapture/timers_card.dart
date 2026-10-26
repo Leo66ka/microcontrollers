@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../device.dart';
@@ -324,8 +327,10 @@ class _TimersCardState extends State<TimersCard>
   Widget _window(BuildContext context, String key, {required bool cycle}) {
     final t = Theme.of(context);
     final w = (c[key] as Map?)?.cast<String, dynamic>() ?? {};
-    return _WindowEditor(
-      key: ValueKey('$key${w.hashCode}'),
+    final editor = _WindowEditor(
+      // Keyed by content: every status poll brings a new Map object, and an
+      // identity hashCode would reset the editor (and the user's edits) each time.
+      key: ValueKey('$key${jsonEncode(w)}'),
       value: w,
       cycle: cycle,
       hint: cycle
@@ -336,12 +341,21 @@ class _TimersCardState extends State<TimersCard>
           : null,
       style: t.textTheme.bodySmall,
     );
+    if (!cycle || w['enabled'] != true) return editor;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _CycleClock(cfg: w, what: what),
+        const Divider(height: 24),
+        editor,
+      ],
+    );
   }
 
   Widget _inching(BuildContext context) {
     final w = (c['inching'] as Map?)?.cast<String, dynamic>() ?? {};
     return _InchingEditor(
-      key: ValueKey('inch${w.hashCode}'),
+      key: ValueKey('inch${jsonEncode(w)}'),
       value: w,
       onSave: d.online ? (v) => _set({'inching': v}, 'Импульс сохранён') : null,
     );
@@ -643,6 +657,110 @@ class _WindowEditorState extends State<_WindowEditor> {
               ? () => widget.onSave!(v)
               : null,
           child: const Text('Сохранить'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Live countdown to the cycle's next switch, worked out from the saved
+/// settings with the same rule as the firmware (mod_time.c, tm_tick):
+/// minutes since the window start, on for on_min, off for off_min, around.
+class _CycleClock extends StatefulWidget {
+  const _CycleClock({required this.cfg, required this.what});
+  final Map<String, dynamic> cfg;
+  final String what;
+
+  @override
+  State<_CycleClock> createState() => _CycleClockState();
+}
+
+class _CycleClockState extends State<_CycleClock> {
+  late final Timer _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  static int _hhmm(Object? s, int def) {
+    final p = '${s ?? ''}'.split(':');
+    final h = int.tryParse(p[0]), m = p.length > 1 ? int.tryParse(p[1]) : null;
+    if (h == null || m == null) return def;
+    return h * 60 + m;
+  }
+
+  /// Is the output wanted on at minute [now] (0..1439) of weekday [wd] (1 = Mon)?
+  /// Returns (inside window, on).
+  (bool, bool) _want(int now, int wd) {
+    final c = widget.cfg;
+    final from = _hhmm(c['from'], 480), to = _hhmm(c['to'], 1200);
+    final days = '${c['days'] ?? ''}';
+    bool day(int d) => days.isEmpty || days.contains('$d');
+    final yd = wd == 1 ? 7 : wd - 1;
+    final inside = from <= to
+        ? now >= from && now < to && day(wd)
+        : (now >= from && day(wd)) || (now < to && day(yd));
+    final on = ((c['on_min'] as num?)?.toInt() ?? 10).clamp(1, 100000);
+    final off = ((c['off_min'] as num?)?.toInt() ?? 50).clamp(1, 100000);
+    final since = ((now - from) % 1440 + 1440) % 1440;
+    return (inside, inside && since % (on + off) < on);
+  }
+
+  (bool, bool) _at(DateTime t) => _want(t.hour * 60 + t.minute, t.weekday);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final now = DateTime.now();
+    final (inside, on) = _at(now);
+    // next minute where the wanted state changes (a week ahead at most)
+    final start = DateTime(now.year, now.month, now.day, now.hour, now.minute);
+    DateTime? next;
+    var nextOn = false;
+    for (var i = 1; i <= 8 * 1440; i++) {
+      final m = start.add(Duration(minutes: i));
+      final w = _at(m);
+      if (w.$2 != on) {
+        next = m;
+        nextOn = w.$2;
+        break;
+      }
+    }
+    if (next == null) {
+      return Text(
+        'Цикл не переключится в ближайшую неделю (проверьте дни и окно).',
+        style: t.textTheme.bodySmall,
+      );
+    }
+    final left = next.difference(now).inSeconds.clamp(0, 1 << 30);
+    final h = left ~/ 3600, m = left % 3600 ~/ 60, s = left % 60;
+    final clock =
+        '${h > 0 ? '$h:' : ''}${m.toString().padLeft(h > 0 ? 2 : 1, '0')}:${s.toString().padLeft(2, '0')}';
+    final hm =
+        '${next.hour.toString().padLeft(2, '0')}:${next.minute.toString().padLeft(2, '0')}';
+    return Column(
+      children: [
+        Text(
+          inside ? 'Сейчас: ${on ? 'ВКЛ' : 'ВЫКЛ'}' : 'Окно закрыто',
+          style: t.textTheme.labelMedium,
+        ),
+        Text(
+          clock,
+          style: t.textTheme.displayMedium?.copyWith(
+            fontWeight: FontWeight.w300,
+          ),
+        ),
+        Text(
+          'потом ${widget.what}: ${nextOn ? 'ВКЛ' : 'ВЫКЛ'} (в $hm)',
+          style: t.textTheme.bodySmall,
         ),
       ],
     );
