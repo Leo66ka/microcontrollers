@@ -78,18 +78,35 @@ class Toolchain extends ChangeNotifier {
   }
 
   /// Runs [cmd] with the ESP-IDF environment active. Output lines go to [onLine].
-  /// Returns the exit code.
+  /// Returns the exit code. [needsIdf] false (esptool alone): without ESP-IDF
+  /// the command runs as is, with the system Python (`pip install esptool`).
   Future<int> run(
     List<String> cmd, {
     required String cwd,
     required void Function(String line) onLine,
+    bool needsIdf = true,
+    bool Function(String line)? until,
+    Duration? idle,
   }) async {
-    if (idfPath.isEmpty) {
+    if (idfPath.isEmpty && needsIdf) {
       onLine('ESP-IDF не найден: укажите папку ESP-IDF в настройках программ.');
       return -1;
     }
     final Process p;
-    if (Platform.isWindows) {
+    if (idfPath.isEmpty) {
+      try {
+        p = await Process.start(
+          cmd.first,
+          cmd.skip(1).toList(),
+          workingDirectory: cwd,
+          runInShell: Platform.isWindows,
+        );
+      } on ProcessException catch (e) {
+        onLine('✗ не удалось запустить ${cmd.first}: ${e.message}');
+        onLine('Нужен Python с esptool (pip install esptool) или ESP-IDF.');
+        return -1;
+      }
+    } else if (Platform.isWindows) {
       final quoted = cmd.map((a) => a.contains(' ') ? '"$a"' : a).join(' ');
       p = await Process.start('cmd', [
         '/c',
@@ -112,18 +129,50 @@ class Toolchain extends ChangeNotifier {
         },
       );
     }
+    // [until]: a line that ends the run at once. [idle]: no output for that
+    // long ends it too (code -2). Both are for a process that may hang in the
+    // OS on a frozen USB port and never exit: it is killed and left behind.
+    final finished = Completer<int>();
+    Timer? idleTimer;
+    void arm() {
+      if (idle == null) return;
+      idleTimer?.cancel();
+      idleTimer = Timer(idle, () {
+        onLine('(нет вывода ${idle.inSeconds} с: процесс остановлен)');
+        p.kill();
+        if (!finished.isCompleted) finished.complete(-2);
+      });
+    }
+
+    arm();
+    void line(String l) {
+      if (finished.isCompleted) return;
+      arm();
+      onLine(l);
+      if (until != null && until(l)) {
+        idleTimer?.cancel();
+        p.kill();
+        finished.complete(0);
+      }
+    }
+
     final done = <Future>[];
     for (final stream in [p.stdout, p.stderr]) {
       done.add(
         stream
             .transform(const Utf8Decoder(allowMalformed: true))
             .transform(const LineSplitter())
-            .forEach(onLine),
+            .forEach(line),
       );
     }
-    final code = await p.exitCode;
-    await Future.wait(done);
-    return code;
+    unawaited(
+      p.exitCode.then((code) async {
+        await Future.wait(done);
+        idleTimer?.cancel();
+        if (!finished.isCompleted) finished.complete(code);
+      }),
+    );
+    return finished.future;
   }
 
   /// Checks that ESP-IDF works: runs `idf.py --version`.

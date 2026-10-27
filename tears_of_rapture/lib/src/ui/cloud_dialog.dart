@@ -42,7 +42,8 @@ class CloudDialog extends StatefulWidget {
 }
 
 class _CloudDialogState extends State<CloudDialog> {
-  late final CloudConfig _c = widget.registry.cloud?.config ?? CloudConfig.empty;
+  late final CloudConfig _c =
+      widget.registry.cloud?.config ?? CloudConfig.empty;
   late final _host = TextEditingController(text: _c.host);
   late final _port = TextEditingController(text: '${_c.port}');
   late final _user = TextEditingController(text: _c.user);
@@ -90,7 +91,8 @@ class _CloudDialogState extends State<CloudDialog> {
       listenable: widget.registry,
       builder: (context, _) {
         final hub = widget.registry.cloud;
-        final online = hub?.presence.values.where((p) => p.online).toList() ?? [];
+        final online =
+            hub?.presence.values.where((p) => p.online).toList() ?? [];
         return AlertDialog(
           title: const Text('Доступ через интернет'),
           content: SizedBox(
@@ -144,7 +146,9 @@ class _CloudDialogState extends State<CloudDialog> {
                     TextField(
                       controller: _port,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Порт (TLS)'),
+                      decoration: const InputDecoration(
+                        labelText: 'Порт (TLS)',
+                      ),
                     ),
                     TextField(
                       controller: _user,

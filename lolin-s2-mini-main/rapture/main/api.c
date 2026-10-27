@@ -9,7 +9,8 @@
  * LEDs:     led {pin, fx|effect object, seg:[from,len], hold_ms}, led_pixels {pin, from, px:"rrggbb..", hold_ms},
  *           led_clear {pin}, led_frame {pin}
  * Common:   ping, info, status, net_live, get_display/set_display/display_wake/get_screen,
- *           set_time, set_name, wifi_*, factory_reset, reboot, bootloader, stall
+ *           set_time, set_name, wifi_*, factory_reset, reboot, bootloader, stall,
+ *           flash_read {off, len} (raw flash in base64, for a backup of the whole memory)
  * Remote:   get_cloud, set_cloud {host, port, user, pass} (MQTT broker, see cloud.h)
  */
 #include <math.h>
@@ -20,9 +21,12 @@
 #include "cJSON.h"
 #include "esp_app_desc.h"
 #include "esp_attr.h"
+#include "esp_flash.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_random.h"
+#include "esp_rom_crc.h"
+#include "mbedtls/base64.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -626,6 +630,37 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
         xTaskCreate(factory_reset_task, "freset", 3072, (void *)(uintptr_t)keep, 5, NULL);
         return cJSON_CreateString(keep ? "settings erased, Wi-Fi kept, rebooting" : "settings and Wi-Fi erased, rebooting");
     }
+    /* flash_read {off, len<=4096}: raw flash contents, for a whole-memory backup
+     * made by the running program (no ROM download mode: the S2's ROM USB hangs
+     * on long reads) -> {off, len, size, crc (CRC-32 LE of the bytes), b64} */
+    if (!strcmp(cmd, "flash_read")) {
+        uint32_t off = 0, len = 4096, size = 0;
+        get_u32(req, "off", &off);
+        get_u32(req, "len", &len);
+        if (len < 1 || len > 4096) { *err = "len: 1..4096"; return NULL; }
+        if (esp_flash_get_size(NULL, &size) != ESP_OK || !size) { *err = "flash size unknown"; return NULL; }
+        if (off >= size) { *err = "off beyond the end of flash"; return NULL; }
+        if (len > size - off) len = size - off;
+        size_t b64n = 4 * ((len + 2) / 3) + 1, olen = 0;
+        uint8_t *buf = malloc(len);
+        unsigned char *b64 = malloc(b64n);
+        esp_err_t e = buf && b64 ? esp_flash_read(NULL, buf, off, len) : ESP_ERR_NO_MEM;
+        if (e == ESP_OK) e = mbedtls_base64_encode(b64, b64n, &olen, buf, len) ? ESP_FAIL : ESP_OK;
+        cJSON *o = NULL;
+        if (e == ESP_OK) {
+            b64[olen] = 0;
+            o = cJSON_CreateObject();
+            cJSON_AddNumberToObject(o, "off", off);
+            cJSON_AddNumberToObject(o, "len", len);
+            cJSON_AddNumberToObject(o, "size", size);
+            cJSON_AddNumberToObject(o, "crc", esp_rom_crc32_le(0, buf, len));
+            cJSON_AddStringToObject(o, "b64", (const char *)b64);
+        }
+        free(buf);
+        free(b64);
+        if (!o) *err = e == ESP_ERR_NO_MEM ? "no memory" : "flash read failed";
+        return o;
+    }
     if (!strcmp(cmd, "reboot")) {
         xTaskCreate(reboot_task, "reboot", 2048, NULL, 5, NULL);
         return cJSON_CreateString("rebooting");
@@ -677,7 +712,7 @@ char *api_handle(const char *request, const char *transport)
                 strcmp(cmd->valuestring, "screen_text") && strcmp(cmd->valuestring, "get_telegram") &&
                 strcmp(cmd->valuestring, "get_cloud") && strcmp(cmd->valuestring, "logs") &&
                 strcmp(cmd->valuestring, "sig_get") && strcmp(cmd->valuestring, "get_hw") && strcmp(cmd->valuestring, "get_preset") &&
-                strcmp(cmd->valuestring, "mod_catalog")) {
+                strcmp(cmd->valuestring, "mod_catalog") && strcmp(cmd->valuestring, "flash_read")) {
                 ESP_LOGI(TAG, "[%s] %s -> %s", transport, cmd->valuestring, err ? err : "ok");
             }
             cJSON_AddBoolToObject(reply, "ok", err == NULL);

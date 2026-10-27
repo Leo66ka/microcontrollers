@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart' show getCrc32;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../device.dart';
+import '../link/link.dart';
 import '../link/serial_link.dart';
 import '../programs/flasher.dart';
 import '../programs/library.dart';
@@ -625,9 +628,11 @@ class _FlashDialogState extends State<_FlashDialog> {
     super.dispose();
   }
 
-  void _scan() {
+  Future<void> _scan() async {
     if (!serialSupported) return;
-    final ports = listSerialPorts().where((p) => p.isEspressif).toList();
+    final ports = (await listSerialPortsAsync())
+        .where((p) => p.isEspressif)
+        .toList();
     if (mounted) setState(() => _ports = ports);
   }
 
@@ -1323,6 +1328,246 @@ Future<void> eraseBoard(
       title: 'Стирание ${name ?? portPath}',
       job: (log, progress) =>
           flasher.erase(portPath: portPath, onLine: log, onProgress: progress),
+    ),
+  );
+}
+
+// ------------------------------------------------------------------ back up a board
+
+/// Saves the whole flash of [device] (program with all its settings, Wi-Fi,
+/// name) to a .bin file the user picks. The running program hands it over
+/// (command flash_read, over Wi-Fi or USB, the program keeps working); a
+/// program without that command is read over USB in ROM download mode.
+Future<void> backupBoard(
+  BuildContext context,
+  ProgramLibrary library,
+  DeviceRegistry registry,
+  PumpDevice device,
+) async {
+  final name = device.name;
+  final now = DateTime.now();
+  String two(int v) => v.toString().padLeft(2, '0');
+  final stamp =
+      '${now.year}-${two(now.month)}-${two(now.day)}_${two(now.hour)}-${two(now.minute)}';
+  final base = (name.isEmpty ? device.id : name)
+      .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+      .trim();
+  final loc = await getSaveLocation(
+    suggestedName: '${base}_$stamp.bin',
+    confirmButtonText: 'Сохранить',
+    acceptedTypeGroups: const [
+      XTypeGroup(label: 'Образ памяти', extensions: ['bin']),
+    ],
+  );
+  if (loc == null || !context.mounted) return;
+  final path = loc.path.toLowerCase().endsWith('.bin')
+      ? loc.path
+      : '${loc.path}.bin';
+  await showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => RunDialog(
+      title: 'Сохранение прошивки $name',
+      job: (log, progress) async {
+        final r = await readFlashFromProgram(device, path, log, progress);
+        if (r != null) return r;
+        // the program does not know flash_read: ROM download mode over USB
+        final usb = device.usb?.path;
+        if (usb == null || !toolchainSupported) {
+          log(
+            '✗ Прошивка контроллера старая и не умеет отдавать память. Обновите её '
+            '(«Записать программу по Wi-Fi…») или подключите плату по USB.',
+          );
+          return false;
+        }
+        log(
+          'Прошивка старая: читаю по USB в режиме прошивки. Программа на это время '
+          'остановится; у ESP32-S2 чтение может зависать — тогда окно попросит нажать RST.',
+        );
+        return UsbFlasher(library.toolchain, registry).backup(
+          portPath: usb,
+          outPath: path,
+          onLine: log,
+          onProgress: progress,
+        );
+      },
+    ),
+  );
+}
+
+/// Reads the whole flash through the running program, 4 KB per flash_read,
+/// each piece checked by its CRC-32 and asked again on a failure.
+/// null = the program has no flash_read (older firmware).
+Future<bool?> readFlashFromProgram(
+  PumpDevice device,
+  String outPath,
+  void Function(String) log,
+  void Function(FlashProgress) progress,
+) async {
+  const piece = 4096;
+  ControllerLink? direct() {
+    final l = device.link;
+    return l == null || l.kind == LinkKind.cloud ? null : l;
+  }
+
+  Future<Map> ask(int off) async {
+    final l = direct();
+    if (l == null) {
+      throw LinkException('нет связи по Wi-Fi или USB (через облако не читаю)');
+    }
+    final d = await l.request(
+      'flash_read',
+      args: {'off': off, 'len': piece},
+      timeout: const Duration(seconds: 6),
+    );
+    if (d is! Map) throw const FormatException('ответ не тот');
+    final bytes = base64.decode('${d['b64']}');
+    if (bytes.length != d['len'] || getCrc32(bytes) != d['crc']) {
+      throw const FormatException('контрольная сумма не сошлась');
+    }
+    return {...d, 'bytes': bytes};
+  }
+
+  // first piece: does the program know the command, how big is the flash
+  Map first;
+  try {
+    first = await ask(0);
+  } on ApiException catch (e) {
+    if ('$e'.contains('unknown command')) return null;
+    log('✗ $e');
+    return false;
+  } catch (e) {
+    log('✗ $e');
+    return false;
+  }
+  final size = (first['size'] as num).toInt();
+  log(
+    'Читаю ${size ~/ 1024} КБ через программу контроллера '
+    '(${direct()?.kind.label ?? ''}); она продолжает работать.',
+  );
+  final tmp = File('$outPath.part');
+  final f = await tmp.open(mode: FileMode.write);
+  final sw = Stopwatch()..start();
+  try {
+    await f.writeFrom(first['bytes'] as List<int>);
+    var lastTen = 0;
+    for (var off = piece; off < size; off += piece) {
+      Map? d;
+      for (var attempt = 1; d == null; attempt++) {
+        try {
+          d = await ask(off);
+        } catch (e) {
+          if (attempt >= 5) {
+            log('✗ ${off ~/ 1024} КБ: $e');
+            return false;
+          }
+          log('  повтор ${off ~/ 1024} КБ: $e');
+          await Future.delayed(Duration(milliseconds: 500 * attempt));
+        }
+      }
+      await f.writeFrom(d['bytes'] as List<int>);
+      final done = off + piece;
+      progress(
+        FlashProgress()
+          ..stage = 'Чтение памяти'
+          ..value = done / size,
+      );
+      if (done * 10 ~/ size > lastTen) {
+        lastTen = done * 10 ~/ size;
+        log('  ${lastTen * 10} %');
+      }
+    }
+    await f.close();
+    final out = File(outPath);
+    if (out.existsSync()) out.deleteSync();
+    await tmp.rename(outPath);
+    log(
+      '✓ Сохранено ${size ~/ 1024} КБ за ${sw.elapsed.inSeconds} с: $outPath',
+    );
+    log('Вернуть: кнопка «Восстановить из файла (USB)…».');
+    return true;
+  } finally {
+    try {
+      await f.close();
+    } catch (_) {}
+    if (tmp.existsSync()) {
+      try {
+        tmp.deleteSync();
+      } catch (_) {}
+    }
+  }
+}
+
+/// Writes a .bin saved by [backupBoard] back onto the board on [portPath]
+/// after the user picks the file and confirms.
+Future<void> restoreBoard(
+  BuildContext context,
+  ProgramLibrary library,
+  DeviceRegistry registry,
+  String portPath, {
+  String? name,
+}) async {
+  if (!toolchainSupported) {
+    showError(context, 'Восстановление по USB доступно только на компьютере');
+    return;
+  }
+  final f = await openFile(
+    confirmButtonText: 'Выбрать',
+    acceptedTypeGroups: const [
+      XTypeGroup(label: 'Образ памяти', extensions: ['bin']),
+    ],
+  );
+  if (f == null || !context.mounted) return;
+  final file = File(f.path);
+  final chip = UsbFlasher.imageChip(file);
+  if (chip == null) {
+    showError(
+      context,
+      'Это не образ памяти: нужен файл, сохранённый кнопкой «Сохранить прошивку с настройками»',
+    );
+    return;
+  }
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(
+        'Восстановить ${name != null ? '«$name»' : 'плату'} из файла?',
+      ),
+      content: Text(
+        'Файл: ${f.name}\n'
+        'Чип: ${chip.toUpperCase()}, ${file.lengthSync() ~/ 1024} КБ\n\n'
+        'Вся память контроллера будет заменена содержимым файла: программа, настройки, '
+        'сети Wi-Fi и имя станут такими, как в момент сохранения. Текущие настройки пропадут.\n\n'
+        'На время записи (до пары минут) программа на плате остановится.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(ctx).colorScheme.error,
+          ),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Восстановить'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final flasher = UsbFlasher(library.toolchain, registry);
+  await showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => RunDialog(
+      title: 'Восстановление ${name ?? portPath}',
+      job: (log, progress) => flasher.restore(
+        portPath: portPath,
+        inPath: file.path,
+        onLine: log,
+        onProgress: progress,
+      ),
     ),
   );
 }

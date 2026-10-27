@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:flutter_libserialport/flutter_libserialport.dart';
@@ -33,6 +34,18 @@ class SerialPortInfo {
   /// Ready for esptool: ROM download mode (S2) or the USB-Serial-JTAG (S3).
   bool get isBootloader =>
       isEspressif && (pid == espRomPid || pid == espUsbJtagPid);
+}
+
+Future<List<SerialPortInfo>>? _listing;
+
+/// [listSerialPorts] off the UI thread. On Windows libserialport reads each
+/// device's USB string descriptors, and a frozen board (an ESP32-S2 whose ROM
+/// USB hung) does not answer for minutes: done here, it froze the whole app.
+/// Calls made while one is running share its result.
+Future<List<SerialPortInfo>> listSerialPortsAsync() {
+  if (!serialSupported) return Future.value(const []);
+  return _listing ??= Isolate.run(listSerialPorts)
+      .whenComplete(() => _listing = null);
 }
 
 List<SerialPortInfo> listSerialPorts() {

@@ -24,8 +24,13 @@ class UsbFlasher {
   final Toolchain toolchain;
   final DeviceRegistry registry;
 
-  List<SerialPortInfo> _ports() =>
-      listSerialPorts().where((p) => p.isEspressif).toList();
+  /// Off the UI thread: a frozen S2 can block the port list for minutes.
+  /// While the list hangs on a frozen board it counts as empty (RST ends that).
+  Future<List<SerialPortInfo>> _ports() async =>
+      (await listSerialPortsAsync().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => const [],
+      )).where((p) => p.isEspressif).toList();
 
   Future<SerialPortInfo?> _waitFor(
     bool Function(SerialPortInfo) pred,
@@ -33,7 +38,7 @@ class UsbFlasher {
   ) async {
     final end = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(end)) {
-      final p = _ports().where(pred).firstOrNull;
+      final p = (await _ports()).where(pred).firstOrNull;
       if (p != null) return p;
       await Future.delayed(const Duration(milliseconds: 300));
     }
@@ -41,10 +46,20 @@ class UsbFlasher {
   }
 
   /// Opening the port at 1200 baud makes our firmware reboot into the ROM bootloader.
-  Future<void> _touch1200(String path) async {
+  /// On Windows a port has one owner at a time, and the app's own link lets it
+  /// go a moment after pauseUsb(): keep trying for a few seconds.
+  Future<void> _touch1200(String path, void Function(String) onLine) async {
     final sp = SerialPort(path);
     try {
-      if (!sp.openReadWrite()) return;
+      var opened = false;
+      for (var i = 0; i < 20 && !opened; i++) {
+        opened = sp.openReadWrite();
+        if (!opened) await Future.delayed(const Duration(milliseconds: 150));
+      }
+      if (!opened) {
+        onLine('  порт $path занят: ${SerialPort.lastError?.message ?? '?'}');
+        return;
+      }
       sp.config =
           SerialPortConfig() // owned by the port, freed in dispose()
             ..baudRate = 1200
@@ -90,6 +105,7 @@ class UsbFlasher {
         'read_mac',
       ],
       cwd: Directory.systemTemp.path,
+      needsIdf: false,
       onLine: (l) {
         final m = re.firstMatch(l);
         if (m == null) return;
@@ -109,11 +125,11 @@ class UsbFlasher {
     void Function(String) onLine,
     void Function(String s, {double? value, bool buttons}) stage,
   ) async {
-    var rom = _ports().where((p) => p.isBootloader).firstOrNull;
+    var rom = (await _ports()).where((p) => p.isBootloader).firstOrNull;
     if (rom == null) {
       stage('Перевод платы в режим прошивки');
       onLine('> перезагрузка платы в режим прошивки (1200 бод) на $portPath');
-      await _touch1200(portPath);
+      await _touch1200(portPath, onLine);
       rom = await _waitFor((p) => p.isBootloader, const Duration(seconds: 8));
     }
     if (rom == null) {
@@ -169,6 +185,7 @@ class UsbFlasher {
           'erase_flash',
         ],
         cwd: Directory.systemTemp.path,
+        needsIdf: false,
         onLine: onLine,
       );
       if (code != 0) {
@@ -180,6 +197,300 @@ class UsbFlasher {
       );
       return true;
     } finally {
+      registry.resumeUsb();
+    }
+  }
+
+  /// Reads the whole flash of the board on [portPath] (program, settings, Wi-Fi,
+  /// name) into [outPath]. Restore: `esptool write_flash 0 <file>` onto a board
+  /// with the same chip and flash size. The board restarts its program afterwards.
+  Future<bool> backup({
+    required String portPath,
+    required String outPath,
+    required void Function(String) onLine,
+    required void Function(FlashProgress) onProgress,
+  }) async {
+    final pr = FlashProgress();
+    void stage(String s, {double? value, bool buttons = false}) {
+      pr
+        ..stage = s
+        ..value = value
+        ..needButtons = buttons;
+      onProgress(pr);
+    }
+
+    // esptool writes to a plain temp path (cmd and non-ASCII folder names do
+    // not mix on Windows); the file is moved to the chosen place at the end.
+    final tmp = File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}'
+      'tor_backup_${DateTime.now().millisecondsSinceEpoch}.bin',
+    );
+    await registry.pauseUsb();
+    try {
+      // Not `esptool read_flash`: it keeps 64 blocks in flight and the S2's
+      // USB-OTG ROM port stalls on that (Windows: "Write timeout"). The script
+      // reads one 4 KB block per ack; if the port freezes anyway (it does now
+      // and then), RST revives the board and the next run goes on from there.
+      final script = File(
+        '${Directory.systemTemp.path}${Platform.pathSeparator}tor_read_flash.py',
+      );
+      await script.writeAsString(_readFlashScript);
+      final re = RegExp(r'^Read (\d+) %');
+      const chunk = 0x10000;
+      var path = portPath, lastPct = -1, done = false;
+      for (var attempt = 1; !done; attempt++) {
+        final rom = await _enterDownloadMode(path, onLine, stage);
+        if (rom == null) return false;
+        onLine('Режим прошивки: ${rom.path}');
+        await Future.delayed(const Duration(milliseconds: 500));
+        final start = tmp.existsSync() ? tmp.lengthSync() ~/ chunk * chunk : 0;
+        if (start > 0) onLine('Продолжаю с ${start ~/ 1024} КБ');
+        stage(
+          'Чтение памяти (1–2 минуты)',
+          value: lastPct < 0 ? 0 : lastPct / 100,
+        );
+        var failed = false;
+        await toolchain.run(
+          [
+            'python',
+            '-I',
+            script.path,
+            rom.path,
+            tmp.path,
+            _before(rom).replaceAll('_', '-'),
+            '$start',
+          ],
+          cwd: Directory.systemTemp.path,
+          needsIdf: false,
+          // a frozen port can keep python from exiting: stop at its last word
+          until: (l) => l == 'DONE' || l.startsWith('FAIL'),
+          idle: const Duration(seconds: 20),
+          onLine: (l) {
+            final m = re.firstMatch(l);
+            if (m != null) {
+              final pct = int.parse(m.group(1)!);
+              stage('Чтение памяти (1–2 минуты)', value: pct / 100);
+              if (pct ~/ 10 != lastPct ~/ 10) onLine('  $pct %');
+              lastPct = pct;
+              return; // one line per 64 KB: too chatty for the log
+            }
+            if (l.startsWith('OK ')) done = true;
+            if (l.startsWith('FAIL')) failed = true;
+            if (l.startsWith('(нет вывода')) failed = true;
+            onLine(l);
+          },
+        );
+        if (done) break;
+        if (attempt >= 6) {
+          onLine('✗ Чтение не удалось и после $attempt попыток.');
+          return false;
+        }
+        onLine(
+          failed
+              ? 'Связь с платой по USB зависла (у ESP32-S2 так бывает).'
+              : 'Чтение оборвалось.',
+        );
+        onLine(
+          'Нажмите и отпустите RST на плате (кнопку 0 не трогайте) — продолжу с того же места.',
+        );
+        stage('Нажмите RST на плате');
+        final app = await _waitFor(
+          (p) => !p.isBootloader,
+          const Duration(seconds: 120),
+        );
+        if (app == null) {
+          onLine('✗ Плата не появилась за 2 минуты. Сохранение отменено.');
+          return false;
+        }
+        path = app.path;
+        await Future.delayed(
+          const Duration(seconds: 2),
+        ); // the program starts its USB
+      }
+      stage('Сохранение файла');
+      final out = File(outPath);
+      await out.parent.create(recursive: true);
+      await tmp.copy(out.path);
+      onLine('✓ Сохранено ${tmp.lengthSync() ~/ 1024} КБ: ${out.path}');
+      onLine('Вернуть: кнопка «Восстановить из файла (USB)…».');
+      stage('Ожидание платы');
+      final app = await _waitFor(
+        (p) => !p.isBootloader,
+        const Duration(seconds: 15),
+      );
+      onLine(
+        app != null
+            ? '✓ Программа снова работает, плата на ${app.path}'
+            // the S2 restarts its program (Wi-Fi works), but on Windows its USB
+            // often stays stuck on the loader's port until RST or a replug
+            : 'Программа на плате перезапущена. Если связь по USB не вернулась, нажмите RST на плате.',
+      );
+      return true;
+    } finally {
+      if (tmp.existsSync()) {
+        try {
+          tmp.deleteSync();
+        } catch (_) {}
+      }
+      registry.resumeUsb();
+    }
+  }
+
+  /// Chip a whole-flash image was read from, by its bootloader header: at 0x0
+  /// (S3, C3, C6) or 0x1000 (ESP32, S2). null = not a flash image.
+  static String? imageChip(File f) {
+    const chips = {
+      0: 'esp32',
+      2: 'esp32s2',
+      5: 'esp32c3',
+      9: 'esp32s3',
+      12: 'esp32c2',
+      13: 'esp32c6',
+      16: 'esp32h2',
+    };
+    final RandomAccessFile r;
+    try {
+      r = f.openSync();
+    } catch (_) {
+      return null;
+    }
+    try {
+      final head = r.readSync(0x1000 + 16);
+      for (final off in const [0, 0x1000]) {
+        if (head.length >= off + 16 && head[off] == 0xE9) {
+          final id = head[off + 12] | head[off + 13] << 8;
+          final chip = chips[id];
+          // the S2 / ESP32 bootloader sits at 0x1000, the others at 0
+          final atRight =
+              (off == 0x1000) == (chip == 'esp32' || chip == 'esp32s2');
+          if (chip != null && atRight) return chip;
+        }
+      }
+      return null;
+    } finally {
+      r.closeSync();
+    }
+  }
+
+  /// Writes a whole-flash image made by [backup] back onto the board on
+  /// [portPath]: program, settings, Wi-Fi, name, all as they were saved.
+  Future<bool> restore({
+    required String portPath,
+    required String inPath,
+    required void Function(String) onLine,
+    required void Function(FlashProgress) onProgress,
+  }) async {
+    final pr = FlashProgress();
+    void stage(String s, {double? value, bool buttons = false}) {
+      pr
+        ..stage = s
+        ..value = value
+        ..needButtons = buttons;
+      onProgress(pr);
+    }
+
+    final src = File(inPath);
+    final want = imageChip(src);
+    if (want == null) {
+      onLine(
+        '✗ Это не образ памяти контроллера (нет загрузчика в начале файла).',
+      );
+      return false;
+    }
+    onLine('Образ: ${want.toUpperCase()}, ${src.lengthSync() ~/ 1024} КБ');
+    // a plain temp path for esptool (see backup)
+    final tmp = File(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}'
+      'tor_restore_${DateTime.now().millisecondsSinceEpoch}.bin',
+    );
+    await src.copy(tmp.path);
+    await registry.pauseUsb();
+    try {
+      final rom = await _enterDownloadMode(portPath, onLine, stage);
+      if (rom == null) return false;
+      onLine('Режим прошивки: ${rom.path}');
+      await Future.delayed(const Duration(milliseconds: 500));
+      stage('Определение чипа');
+      final String chip;
+      if (rom.isUsbJtag) {
+        final c = await detectChip(rom, onLine);
+        if (c == null) {
+          onLine('✗ Не удалось узнать чип на плате.');
+          return false;
+        }
+        chip = c;
+      } else {
+        chip = 'esp32s2'; // the S2 ROM is known by its USB id (see flash)
+        onLine('Чип на плате: ESP32S2 (по USB)');
+      }
+      if (chip != want) {
+        onLine(
+          '✗ Образ снят с ${want.toUpperCase()}, а на плате ${chip.toUpperCase()}: '
+          'записывать нельзя. Нажмите RST, чтобы плата вернулась к своей программе.',
+        );
+        return false;
+      }
+      stage('Запись', value: 0);
+      var verified = false, leaving = false;
+      final re = RegExp(r'\((\d+) ?%\)');
+      final code = await toolchain.run(
+        [
+          'python',
+          '-m',
+          'esptool',
+          '--chip',
+          chip,
+          '-p',
+          rom.path,
+          '-b',
+          '460800',
+          '--before',
+          _before(rom),
+          '--after',
+          chip == 'esp32s3' ? 'watchdog_reset' : 'hard_reset',
+          'write_flash',
+          '0',
+          tmp.path,
+        ],
+        cwd: Directory.systemTemp.path,
+        needsIdf: false,
+        onLine: (l) {
+          if (l.startsWith('Writing at')) {
+            final m = re.firstMatch(l);
+            if (m != null) {
+              stage('Запись', value: int.parse(m.group(1)!) / 100);
+            }
+            return;
+          }
+          if (l.startsWith('Hash of data verified')) verified = true;
+          if (l.startsWith('Leaving')) leaving = true;
+          onLine(l);
+        },
+      );
+      // as in flash(): some S2 boards drop USB on the final reset before
+      // esptool closes the port, although everything was written and verified
+      if (code != 0 && !(verified && leaving)) {
+        onLine('✗ esptool завершился с кодом $code');
+        return false;
+      }
+      onLine('✓ Записано и проверено.');
+      stage('Запуск программы');
+      final samePort = rom.isUsbJtag && chip != 'esp32s3';
+      if (samePort) await Future.delayed(const Duration(milliseconds: 1500));
+      final app = await _waitFor(
+        (p) => samePort ? p.path == rom.path : !p.isBootloader,
+        const Duration(seconds: 25),
+      );
+      onLine(
+        app != null
+            ? '✓ Программа запущена, плата на ${app.path}'
+            : 'Если плата не появилась, нажмите RST.',
+      );
+      return true;
+    } finally {
+      try {
+        tmp.deleteSync();
+      } catch (_) {}
       registry.resumeUsb();
     }
   }
@@ -237,7 +548,8 @@ class UsbFlasher {
       final build = program.buildFor(target);
 
       // The board may have left download mode meanwhile (a build takes minutes).
-      if (!_ports().any((p) => p.path == rom!.path && p.isBootloader)) {
+      final now = await _ports();
+      if (!now.any((p) => p.path == rom!.path && p.isBootloader)) {
         final app = await _waitFor(
           (p) => !p.isBootloader,
           const Duration(seconds: 5),
@@ -282,6 +594,7 @@ class UsbFlasher {
           '@flash_args',
         ],
         cwd: build.path,
+        needsIdf: false,
         onLine: (l) {
           final m = re.firstMatch(l);
           if (l.startsWith('Writing at')) {
@@ -333,3 +646,61 @@ class UsbFlasher {
     }
   }
 }
+
+/// Whole-flash read for [UsbFlasher.backup] (tested on an ESP32-S2 over
+/// USB-OTG on Windows: 4 MB in ~100 s). esptool's own read_flash keeps 64
+/// blocks in flight and the S2 ROM port stalls on that; here the stub sends
+/// one 4 KB block per ack. Even so the S2 port can freeze now and then: the
+/// file grows 64 KB at a time, and a new run continues from START.
+/// Prints "Read N %", then "OK" and "DONE"; "FAIL ..." on an error.
+/// usage: python -I script PORT OUT.bin BEFORE START
+const _readFlashScript = r'''
+import hashlib, os, struct, sys, time
+from esptool.cmds import detect_chip, detect_flash_size
+from esptool.util import flash_size_bytes
+
+port, out, before, start = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+BLOCK, CHUNK = 0x1000, 0x10000
+
+def fail(e):
+    print(f"FAIL {e}", flush=True)
+    os._exit(3)  # closing a frozen port can hang: leave without it
+
+def read_chunk(esp, off, ln):
+    esp.check_command("read flash", esp.ESP_CMDS["READ_FLASH"],
+                      struct.pack("<IIII", off, ln, BLOCK, 1))
+    data = b""
+    while len(data) < ln:
+        esp._port.timeout = 5
+        data += esp.read()
+        esp.write(struct.pack("<I", len(data)))
+    if hashlib.md5(data).digest() != esp.read():
+        raise RuntimeError(f"checksum mismatch at {off:#x}")
+    return data
+
+try:
+    esp = detect_chip(port, 115200, before)
+    print(f"Chip: {esp.get_chip_description()}", flush=True)
+    esp = esp.run_stub()
+    size = flash_size_bytes(detect_flash_size(esp) or "4MB")
+    print(f"Flash: {size // 1024} KB", flush=True)
+    t = time.time()
+    with open(out, "r+b" if start and os.path.exists(out) else "wb") as f:
+        f.truncate(start)
+        f.seek(start)
+        for off in range(start, size, CHUNK):
+            f.write(read_chunk(esp, off, min(CHUNK, size - off)))
+            f.flush()
+            os.fsync(f.fileno())
+            print(f"Read {min(off + CHUNK, size) * 100 // size} %", flush=True)
+except Exception as e:
+    fail(e)
+print(f"OK {size} bytes in {time.time() - t:.0f} s", flush=True)
+try:
+    # the S3 USB-Serial-JTAG stays in download mode after a chip reset
+    esp.watchdog_reset() if "S3" in esp.CHIP_NAME else esp.hard_reset()
+except Exception as e:
+    print(f"reset failed: {e}", flush=True)
+print("DONE", flush=True)
+os._exit(0)
+''';

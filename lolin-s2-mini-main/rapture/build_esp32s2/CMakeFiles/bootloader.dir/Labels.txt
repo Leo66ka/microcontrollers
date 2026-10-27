@@ -1,0 +1,13 @@
+# Target labels
+ bootloader
+# Source files and their labels
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/CMakeFiles/bootloader
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/CMakeFiles/bootloader.rule
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/CMakeFiles/bootloader-complete.rule
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/bootloader-prefix/src/bootloader-stamp/bootloader-build.rule
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/bootloader-prefix/src/bootloader-stamp/bootloader-configure.rule
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/bootloader-prefix/src/bootloader-stamp/bootloader-download.rule
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/bootloader-prefix/src/bootloader-stamp/bootloader-install.rule
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/bootloader-prefix/src/bootloader-stamp/bootloader-mkdir.rule
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/bootloader-prefix/src/bootloader-stamp/bootloader-patch.rule
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/bootloader-prefix/src/bootloader-stamp/bootloader-update.rule

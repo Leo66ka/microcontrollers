@@ -40,7 +40,10 @@ class PresetStore {
   }
 
   /// Saves under [name] (replaces one with the same name).
-  static Future<SavedPreset> save(String name, Map<String, dynamic> preset) async {
+  static Future<SavedPreset> save(
+    String name,
+    Map<String, dynamic> preset,
+  ) async {
     final d = await _dir();
     final f = File('${d.path}/${_fileName(name)}');
     await f.writeAsString(
@@ -63,13 +66,18 @@ class PresetStore {
     final j = await load(p);
     final n = await _freeName(name, except: p.name);
     final saved = await save(n, j);
-    if (p.file.path != saved.file.path && p.file.existsSync()) await p.file.delete();
+    if (p.file.path != saved.file.path && p.file.existsSync()) {
+      await p.file.delete();
+    }
     return saved;
   }
 
   /// [name], or "name (2)", "name (3)"... if taken.
   static Future<String> _freeName(String name, {String? except}) async {
-    final taken = {for (final p in await list()) if (p.name != except) p.name};
+    final taken = {
+      for (final p in await list())
+        if (p.name != except) p.name,
+    };
     final base = name.trim().isEmpty ? 'Пресет' : name.trim();
     var n = base, k = 2;
     while (taken.contains(n)) {
@@ -82,7 +90,10 @@ class PresetStore {
   /// A board preset? (pins / signals / modules / images)
   static bool looksLikePreset(dynamic j) =>
       j is Map &&
-      (j['pins'] is List || j['signals'] is List || j['modules'] is List || j['images'] is List);
+      (j['pins'] is List ||
+          j['signals'] is List ||
+          j['modules'] is List ||
+          j['images'] is List);
 
   /// Adds preset files ([name, text] pairs) to the library. Returns what was
   /// added and what was skipped (with why).
@@ -98,7 +109,10 @@ class PresetStore {
           continue;
         }
         final m = (j as Map).cast<String, dynamic>();
-        final fromFile = f.name.replaceAll(RegExp(r'\.json$', caseSensitive: false), '');
+        final fromFile = f.name.replaceAll(
+          RegExp(r'\.json$', caseSensitive: false),
+          '',
+        );
         final name = await _freeName('${m['name'] ?? fromFile}');
         await save(name, m);
         added.add(name);

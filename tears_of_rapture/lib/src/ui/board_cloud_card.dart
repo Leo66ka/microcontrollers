@@ -138,9 +138,7 @@ class _BoardCloudCardState extends State<BoardCloudCard> {
       icon: Icons.cloud,
       child: c == null
           ? Text(
-              d.info == null
-                  ? '…'
-                  : 'На контроллере прошивка без облака: обновите её до rapture.',
+              d.info == null ? '…' : 'На контроллере прошивка без облака: обновите её до rapture.',
               style: t.textTheme.bodySmall,
             )
           : Column(

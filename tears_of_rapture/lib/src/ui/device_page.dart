@@ -1075,6 +1075,17 @@ class _DeviceViewState extends State<DeviceView> {
                   icon: const Icon(Icons.wifi_tethering),
                   label: const Text('Записать программу по Wi-Fi…'),
                 ),
+              if ((d.hasUsb || d.hasWifi) && AppServices.library != null)
+                FilledButton.tonalIcon(
+                  onPressed: () => backupBoard(
+                    context,
+                    AppServices.library!,
+                    AppServices.registry!,
+                    d,
+                  ),
+                  icon: const Icon(Icons.save_alt),
+                  label: const Text('Сохранить прошивку с настройками…'),
+                ),
               if (d.hasUsb && AppServices.library != null) ...[
                 FilledButton.tonalIcon(
                   onPressed: () => flashProgramToPort(
@@ -1086,6 +1097,17 @@ class _DeviceViewState extends State<DeviceView> {
                   ),
                   icon: const Icon(Icons.restart_alt),
                   label: const Text('Стереть и записать программу (USB)…'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => restoreBoard(
+                    context,
+                    AppServices.library!,
+                    AppServices.registry!,
+                    d.usb!.path,
+                    name: d.name,
+                  ),
+                  icon: const Icon(Icons.upload_file),
+                  label: const Text('Восстановить из файла (USB)…'),
                 ),
                 OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(

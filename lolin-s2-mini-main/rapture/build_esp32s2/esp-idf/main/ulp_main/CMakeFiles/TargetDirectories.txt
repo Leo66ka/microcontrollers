@@ -1,0 +1,5 @@
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/esp-idf/main/ulp_main/CMakeFiles/ulp_main.dir
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/esp-idf/main/ulp_main/CMakeFiles/ld_script.dir
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/esp-idf/main/ulp_main/CMakeFiles/build.dir
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/esp-idf/main/ulp_main/CMakeFiles/edit_cache.dir
+D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/esp-idf/main/ulp_main/CMakeFiles/rebuild_cache.dir

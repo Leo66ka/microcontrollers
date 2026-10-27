@@ -173,9 +173,12 @@ class DeviceRegistry extends ChangeNotifier {
   /// or other firmware that does not answer. They can be flashed from the library.
   List<SerialPortInfo> newBoards = [];
 
-  void _scanUsb() {
+  Future<void> _scanUsb() async {
     if (usbPaused) return;
-    final ports = listSerialPorts().where((p) => p.isEspressif).toList();
+    final ports = (await listSerialPortsAsync())
+        .where((p) => p.isEspressif)
+        .toList();
+    if (usbPaused) return; // a flash started while the list was being made
     final present = ports.map((p) => p.path).toSet();
 
     final fresh = <SerialPortInfo>[];

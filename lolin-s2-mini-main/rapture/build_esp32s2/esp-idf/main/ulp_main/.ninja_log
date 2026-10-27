@@ -1,0 +1,24 @@
+# ninja log v6
+19	1161	8147800203444785	ulp_riscv.ld	5c92038e546802d1
+19	1161	8147800203444785	D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/esp-idf/main/ulp_main/ulp_riscv.ld	5c92038e546802d1
+1199	3570	8147800206830405	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/start.S.obj	9b2b49ea9160de7c
+1179	3660	8147800206630511	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/ulp_riscv_vectors.S.obj	5ae6604e6d52f52b
+1233	4519	8147800207170528	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/ulp_riscv_lock.c.obj	3a96ff9e0439f8d
+1218	5099	8147800207030287	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/ulp_riscv_adc.c.obj	bb70575092a155e7
+1247	5922	8147800207317062	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/ulp_riscv_uart.c.obj	d1437f413992b446
+1162	6425	8147800206455494	CMakeFiles/ulp_main.dir/D_/VS_CODE_PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/main/ulp/main.c.obj	518840553362f3cd
+3571	7261	8147800230559449	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/ulp_riscv_print.c.obj	6a0cccd072807eb5
+4520	8257	8147800240042627	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/ulp_riscv_utils.c.obj	c621d59ec9b03376
+3660	8625	8147800231444083	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/ulp_riscv_i2c.c.obj	6c50b42d8a851c43
+5100	9382	8147800245844858	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/ulp_riscv_touch.c.obj	cb6c59c89f440740
+5922	9790	8147800254063540	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/ulp_riscv_gpio.c.obj	d31113444e66532f
+6425	10380	8147800259100083	CMakeFiles/ulp_main.dir/C_/esp/v5.5.6/esp-idf/components/ulp/ulp_riscv/ulp_core/ulp_riscv_interrupt.c.obj	96536ea990d4adb2
+10380	13398	8147800298647452	ulp_main.elf	e67b7cc3d569745a
+13398	14963	8147800343309424	ulp_main.sym	140948640d298946
+13398	14963	8147800343309424	D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/esp-idf/main/ulp_main/ulp_main.sym	140948640d298946
+13423	14991	8147800343579279	ulp_main.bin	2bede8aa15ba94a6
+13423	14991	8147800343579279	D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/esp-idf/main/ulp_main/ulp_main.bin	2bede8aa15ba94a6
+14963	17287	8147800362483393	ulp_main.ld	6c98436d8d55149f
+14963	17287	8147800362483393	ulp_main.h	6c98436d8d55149f
+14963	17287	8147800362483393	D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/esp-idf/main/ulp_main/ulp_main.ld	6c98436d8d55149f
+14963	17287	8147800362483393	D:/VS CODE PROJECTS/ESP32/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/esp-idf/main/ulp_main/ulp_main.h	6c98436d8d55149f
