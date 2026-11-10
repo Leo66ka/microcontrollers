@@ -4,7 +4,7 @@
  * Voltronic), or the built-in simulator. Readings are module outputs, so any signal
  * can show them, drive LEDs, or feed load shedding.
  *
- * {"id":"inv","type":"inverter","mode":"sim"|"uart"|"off", "uart":17 (the preset's UART pin, TX gpio),
+ * {"id":"inv","type":"inverter","mode":"sim"|"uart"|"emu"|"off", "uart":17 (the preset's UART pin, TX gpio),
  *  "poll":true, "interval_ms":5000, "check_crc":true, "feed_grid":true, "rated_va":5000,
  *  "sim":{"pv_w":1200, "grid":false, ...}}       simulator values set by hand (others automatic)
  */
@@ -48,7 +48,7 @@ static uint32_t mode_of(const mod_cfg_t *m)
 {
     cJSON *v = cJSON_GetObjectItem(m->p, "mode");
     const char *s = cJSON_IsString(v) ? v->valuestring : "sim";
-    return !strcmp(s, "uart") ? INV_UART : !strcmp(s, "off") ? INV_OFF : INV_SIM;
+    return !strcmp(s, "uart") ? INV_UART : !strcmp(s, "emu") ? INV_EMU : !strcmp(s, "off") ? INV_OFF : INV_SIM;
 }
 
 const char *inv_mod_check(const cfg_t *c, const mod_cfg_t *m)
@@ -57,9 +57,10 @@ const char *inv_mod_check(const cfg_t *c, const mod_cfg_t *m)
     for (int i = 0; i < c->nmods; i++) n += c->mods[i].type == MOD_INVERTER;
     if (n > 1) return "only one inverter module";
     cJSON *v = cJSON_GetObjectItem(m->p, "mode");
-    if (cJSON_IsString(v) && strcmp(v->valuestring, "uart") && strcmp(v->valuestring, "sim") && strcmp(v->valuestring, "off"))
-        return "inverter: mode off / uart / sim";
-    if (mode_of(m) == INV_UART) {
+    if (cJSON_IsString(v) && strcmp(v->valuestring, "uart") && strcmp(v->valuestring, "sim") &&
+        strcmp(v->valuestring, "emu") && strcmp(v->valuestring, "off"))
+        return "inverter: mode off / uart / sim / emu";
+    if (mode_of(m) == INV_UART || mode_of(m) == INV_EMU) {
         cJSON *u = cJSON_GetObjectItem(m->p, "uart");
         if (!cJSON_IsNumber(u) || uart_pin(c, (int)u->valuedouble) < 0)
             return "inverter: add a UART pin (TX + RX) and choose it";
@@ -88,7 +89,7 @@ void inv_mod_apply(const cfg_t *c, const mod_cfg_t *m)
             ic.tx_pin = c->pins[pi].gpio[0];
             ic.rx_pin = c->pins[pi].gpio[1];
             ic.port_plus1 = (uint32_t)(hw_uart_port(c, pi) + 1);
-        } else if (ic.mode == INV_UART) {
+        } else if (ic.mode == INV_UART || ic.mode == INV_EMU) {
             ic.mode = INV_OFF;
         }
         cJSON *v;

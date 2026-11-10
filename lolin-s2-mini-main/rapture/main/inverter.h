@@ -7,7 +7,8 @@
  *
  * Modes: off / uart (poll the inverter, or only listen to another device polling
  * it) / sim (built-in simulator that produces real frames with CRC, for testing
- * without an inverter).
+ * without an inverter) / emu (this board plays the inverter: sends the frames
+ * recorded from the real one over its TX, in a loop, for another board to read).
  */
 #pragma once
 #include <stdbool.h>
@@ -17,13 +18,14 @@
 #define INV_OFF  0u
 #define INV_UART 1u
 #define INV_SIM  2u
+#define INV_EMU  3u   /* replay the recorded inverter frames on TX */
 
 typedef struct {
     uint32_t mode;         /* INV_* */
     uint32_t tx_pin;       /* ESP32 TX -> converter -> inverter RX */
     uint32_t rx_pin;       /* inverter TX -> converter -> ESP32 RX */
     uint32_t poll;         /* 1 = send queries, 0 = listen only */
-    uint32_t interval_ms;  /* query period */
+    uint32_t interval_ms;  /* query period (emu: pause between replay cycles) */
     uint32_t check_crc;    /* 1 = drop frames with a bad CRC */
     /* added in fw 0.4 (older NVS blobs are shorter: defaults are kept) */
     uint32_t feed_grid;    /* 1 = hybrid: surplus solar goes to the grid; 0 = off-grid */

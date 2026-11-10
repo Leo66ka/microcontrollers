@@ -295,10 +295,17 @@ class InverterLink {
       rxBytes = _i(j['rx_bytes']),
       otherProtocol = _i(j['other_protocol']),
       nak = _i(j['nak']),
+      otherFrames = _i(j['other_frames']),
       lastRxHex = _s(j['last_rx_hex']);
 
   final String state;
-  final int protocol, queries, noReply, rxBytes, otherProtocol, nak;
+  final int protocol,
+      queries,
+      noReply,
+      rxBytes,
+      otherProtocol,
+      nak,
+      otherFrames;
   final String lastRxHex;
 
   bool get good => state == 'ok';
@@ -330,13 +337,11 @@ class InverterLink {
     'crc' =>
       'Кадры приходят, но контрольная сумма не сходится: помехи или плохой контакт. '
           'Укоротите кабель, проверьте GND. Можно временно отключить проверку CRC.',
-    'nak' =>
-      'Инвертор отвечает «^0»: команда не понята. Возможно, это другая версия протокола.',
+    'nak' => 'Инвертор отвечает «^0»: команда не понята. Возможно, это другая версия протокола.',
     'other_protocol' =>
       'Инвертор отвечает в формате «(…» — это протокол PI30 (команды QPIGS), а не PI18. '
           'Этот инвертор пока не поддерживается.',
-    'stale' =>
-      'Раньше инвертор отвечал, а сейчас перестал. Проверьте кабель и питание инвертора.',
+    'stale' => 'Раньше инвертор отвечал, а сейчас перестал. Проверьте кабель и питание инвертора.',
     'waiting' =>
       'Режим «только слушать»: ждём, когда другое устройство опросит инвертор.',
     _ => '',

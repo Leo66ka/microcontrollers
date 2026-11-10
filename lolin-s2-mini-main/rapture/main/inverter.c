@@ -12,6 +12,9 @@
 #include "freertos/semphr.h"
 #include "clock.h"
 #include "inverter.h"
+#include "inverter_emu.h"
+
+#define EMU_FRAME_MAX 128   /* "^Dnnn" + up to 103 data chars + CRC + CR */
 
 static const char *TAG = "inverter";
 
@@ -33,6 +36,8 @@ static char s_last_raw[128];
 enum { CMD_NONE, CMD_GS, CMD_MOD, CMD_PI };
 static int s_pending = CMD_NONE;       /* query waiting for its reply (CMD_NONE when listening) */
 static uint32_t s_rx_bytes, s_queries, s_no_reply, s_other_proto, s_naks;
+static uint32_t s_other_frames;        /* good PI18 replies we do not decode (FWS, PIRI, ED, ...) */
+static uint32_t s_emu_sent, s_emu_cycles;   /* emulator: frames sent, full loops */
 static int s_proto = -1;               /* protocol number the inverter reported (18 = PI18), -1 unknown */
 static uint8_t s_last_rx[24];          /* last bytes from the line, whatever they were */
 static size_t s_last_rx_len;
@@ -118,8 +123,11 @@ static void handle_frame(const uint8_t *f, size_t len)
         else s_mode_code = v;
         s_frames++;
         s_pending = CMD_NONE;
+    } else if (crc_ok) {
+        s_other_frames++;   /* a good reply to another query (FWS, PIRI, ED...): not ours to decode */
+        s_pending = CMD_NONE;
     } else {
-        s_bad_frames++;   /* another reply (e.g. ^1 / ^0 for settings) or garbage */
+        s_bad_frames++;     /* CRC not checked and the shape is unknown */
     }
     xSemaphoreGive(s_lock);
 }
@@ -130,8 +138,14 @@ static void feed(const uint8_t *b, size_t n)
     for (size_t i = 0; i < n; i++) {
         if (s_rx_len >= BUF_SIZE) s_rx_len = 0;   /* garbage without frames: start over */
         s_rx[s_rx_len++] = b[i];
-        if (b[i] != '\r') continue;
-        /* a frame ends with CR: find the "^D" start whose declared length fits
+        /* a frame ends with CR; LF is taken too (some adapters and capture tools turn
+         * CR into LF; the protocol never puts 0x0A into the CRC bytes) */
+        if (b[i] != '\r' && b[i] != '\n') continue;
+        if (s_rx_len == 1) {   /* the LF of a CR LF pair, or a stray end byte */
+            s_rx_len = 0;
+            continue;
+        }
+        /* find the "^D" start whose declared length fits
          * (an earlier "^D" can be a broken reply that lost its own CR) */
         bool seen = false, done = false;
         for (size_t st = 0; st + 5 <= s_rx_len && !done; st++) {
@@ -369,29 +383,45 @@ static void uart_open(const inverter_cfg_t *c)
     s_uart_on = true;
     s_open_port = UART_PORT;
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    s_rx_bytes = s_queries = s_no_reply = s_other_proto = s_naks = 0;
+    s_rx_bytes = s_queries = s_no_reply = s_other_proto = s_naks = s_other_frames = 0;
+    s_emu_sent = s_emu_cycles = 0;
     s_frames = s_crc_errors = s_bad_frames = 0;
     s_proto = -1;
     s_pending = CMD_NONE;
     s_last_rx_len = 0;
     xSemaphoreGive(s_lock);
     ESP_LOGI(TAG, "COM port: TX GPIO%u, RX GPIO%u, 2400 8N1, %s", (unsigned)c->tx_pin, (unsigned)c->rx_pin,
-             c->poll ? "polling the inverter" : "listening only");
+             c->mode == INV_EMU ? "playing the inverter (recorded frames)"
+             : c->poll ? "polling the inverter" : "listening only");
+}
+
+/* "05" -> "^D00505<crc hi><crc lo>\r" */
+static size_t make_reply(char *out, size_t size, const char *data)
+{
+    size_t n = (size_t)snprintf(out, size - 3, "^D%03u%s", (unsigned)(strlen(data) + 3), data);
+    if (n > size - 3) n = size - 3;
+    uint16_t c = crc_pi((const uint8_t *)out, n);
+    out[n++] = (char)(c >> 8);
+    out[n++] = (char)(c & 0xFF);
+    out[n++] = '\r';
+    return n;
 }
 
 static void inverter_task(void *arg)
 {
     int64_t next_query = 0;
     uint32_t q = 0;
+    int emu_i = 0;
     while (1) {
         const inverter_cfg_t *c = &s_icfg;
         if (s_changed) {
             s_changed = false;
             s_rx_len = 0;
-            if (c->mode == INV_UART) uart_open(c);
+            if (c->mode == INV_UART || c->mode == INV_EMU) uart_open(c);
             else uart_close();
             if (c->mode == INV_SIM) ESP_LOGI(TAG, "simulator on (no inverter needed)");
             next_query = 0;
+            emu_i = 0;
         }
         int64_t now = esp_timer_get_time();
         uint32_t interval = c->interval_ms < 1000 ? 1000 : c->interval_ms;
@@ -414,6 +444,25 @@ static void inverter_task(void *arg)
                 }
             }
             vTaskDelay(pdMS_TO_TICKS(100));
+        } else if (c->mode == INV_EMU && s_uart_on) {
+            /* play the inverter: the recorded replies one by one, 100 ms apart
+             * (as the dongle polled it), then a pause of interval_ms */
+            if (now >= next_query) {
+                char f[EMU_FRAME_MAX];
+                size_t n = make_reply(f, sizeof(f), EMU_FRAMES[emu_i]);
+                uart_write_bytes(UART_PORT, f, n);
+                uart_wait_tx_done(UART_PORT, pdMS_TO_TICKS(1000));
+                feed((const uint8_t *)f, n);   /* show what we send in our own status */
+                xSemaphoreTake(s_lock, portMAX_DELAY);
+                s_emu_sent++;
+                if (++emu_i >= EMU_NFRAMES) {
+                    emu_i = 0;
+                    s_emu_cycles++;
+                }
+                xSemaphoreGive(s_lock);
+                next_query = esp_timer_get_time() + (emu_i ? 100000 : (int64_t)interval * 1000);
+            }
+            vTaskDelay(pdMS_TO_TICKS(20));
         } else if (c->mode == INV_UART && s_uart_on) {
             if (c->poll && now >= next_query) {
                 next_query = now + (int64_t)interval * 1000;
@@ -485,7 +534,7 @@ int inverter_battery_mv(void)
 
 static const char *mode_str(uint32_t m)
 {
-    return m == INV_UART ? "uart" : m == INV_SIM ? "sim" : "off";
+    return m == INV_UART ? "uart" : m == INV_SIM ? "sim" : m == INV_EMU ? "emu" : "off";
 }
 
 cJSON *inverter_status_json(void)
@@ -524,11 +573,18 @@ cJSON *inverter_status_json(void)
         cJSON_AddNumberToObject(l, "rx_bytes", s_rx_bytes);
         cJSON_AddNumberToObject(l, "other_protocol", s_other_proto);
         cJSON_AddNumberToObject(l, "nak", s_naks);
+        cJSON_AddNumberToObject(l, "other_frames", s_other_frames);
         char hex[sizeof(s_last_rx) * 3 + 1];
         size_t hn = 0;
         for (size_t i = 0; i < s_last_rx_len; i++) hn += (size_t)snprintf(hex + hn, sizeof(hex) - hn, i ? " %02X" : "%02X", s_last_rx[i]);
         hex[hn] = 0;
         cJSON_AddStringToObject(l, "last_rx_hex", hex);
+    }
+    if (c->mode == INV_EMU) {
+        cJSON *e = cJSON_AddObjectToObject(o, "emu");
+        cJSON_AddNumberToObject(e, "frames", EMU_NFRAMES);
+        cJSON_AddNumberToObject(e, "sent", s_emu_sent);
+        cJSON_AddNumberToObject(e, "cycles", s_emu_cycles);
     }
     if (s_updated_us) {
         cJSON *d = cJSON_AddObjectToObject(o, "data");

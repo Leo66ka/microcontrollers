@@ -43,7 +43,7 @@ class InverterCard extends StatelessWidget {
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            '${inv.mode == 'sim' ? 'СИМУЛЯЦИЯ' : 'COM-порт'} · '
+            '${inv.mode == 'sim' ? 'СИМУЛЯЦИЯ' : inv.mode == 'emu' ? 'ЭМУЛЯТОР' : 'COM-порт'} · '
             '${stale ? (inv.link != null ? inv.link!.title : (inv.frames == 0 ? 'данных нет' : 'данные устарели')) : 'обновлено ${(inv.ageMs / 1000).toStringAsFixed(0)} с назад'}'
             '${inv.link != null && inv.link!.noReply > 0 ? ' · без ответа ${inv.link!.noReply} из ${inv.link!.queries}' : ''}'
             ' · кадров ${inv.frames}${inv.crcErrors > 0 ? ', ошибок CRC ${inv.crcErrors}' : ''}',
