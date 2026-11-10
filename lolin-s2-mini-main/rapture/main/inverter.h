@@ -57,6 +57,7 @@ void inverter_start(void);
 void inverter_config_changed(void);
 
 bool inverter_valid(void);              /* fresh GS data */
+uint32_t inverter_frames(void);        /* packets decoded since the port opened (GS, MOD, PI) */
 int  inverter_get(int field);           /* GS_* value, 0 if none */
 int  inverter_battery_mv(void);         /* -1 if no fresh data */
 

@@ -522,6 +522,11 @@ bool inverter_valid(void)
     return esp_timer_get_time() - s_updated_us < max_age;
 }
 
+uint32_t inverter_frames(void)
+{
+    return s_frames;
+}
+
 int inverter_get(int field)
 {
     return (field >= 0 && field < GS_COUNT) ? s_gs[field] : 0;

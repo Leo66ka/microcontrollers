@@ -89,7 +89,7 @@ static const char CATALOG[] =
     "од опроса\",\"kind\":\"int\",\"unit\":\"мс\",\"default\":5000},{\"key\":\"check_crc\",\"label\":\"Проверять CRC\",\"kind"
     "\":\"bool\",\"default\":true},{\"key\":\"feed_grid\",\"label\":\"Гибрид: излишки в сеть\",\"kind\":\"bool\",\"default\""
     ":true},{\"key\":\"rated_va\",\"label\":\"Мощность инвертора\",\"kind\":\"int\",\"unit\":\"ВА\",\"default\":5000}],\"out"
-    "s\":[{\"name\":\"ok\",\"label\":\"Данные есть\",\"value\":false},{\"name\":\"grid_ok\",\"label\":\"Сеть подключена\",\"v"
+    "s\":[{\"name\":\"frames\",\"label\":\"Декодировано пакетов\",\"value\":true},{\"name\":\"grid_ok\",\"label\":\"Сеть подключена\",\"v"
     "alue\":false},{\"name\":\"export\",\"label\":\"Отдаёт в сеть\",\"value\":false},{\"name\":\"import\",\"label\":\"Берёт"
     " из сети\",\"value\":false},{\"name\":\"pv_w\",\"label\":\"Солнце, Вт\",\"value\":true},{\"name\":\"pv_v\",\"label\":\"П"
     "анели, В\",\"value\":true},{\"name\":\"grid_v\",\"label\":\"Сеть, В\",\"value\":true},{\"name\":\"grid_hz\",\"label\":\""

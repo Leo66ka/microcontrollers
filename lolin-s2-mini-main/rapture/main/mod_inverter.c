@@ -13,7 +13,7 @@
 #include "mod_impl.h"
 
 static const struct { const char *name; bool value; int gs; } OUTS[] = {
-    {"ok", 0, -1}, {"grid_ok", 0, -2}, {"export", 0, -3}, {"import", 0, -4},
+    {"frames", 1, -1}, {"grid_ok", 0, -2}, {"export", 0, -3}, {"import", 0, -4},
     {"pv_w", 1, -5}, {"pv_v", 1, GS_PV1_V}, {"grid_v", 1, GS_GRID_V}, {"grid_hz", 1, GS_GRID_HZ},
     {"out_w", 1, GS_OUT_W}, {"out_va", 1, GS_OUT_VA}, {"out_v", 1, GS_OUT_V}, {"out_hz", 1, GS_OUT_HZ},
     {"load_pct", 1, GS_LOAD_PCT}, {"bat_v", 1, GS_BAT_V}, {"bat_chg_a", 1, GS_BAT_CHG_A},
@@ -115,7 +115,7 @@ float inv_mod_out(int i)
     bool ok = inverter_valid();
     int gs = OUTS[i].gs;
     switch (gs) {
-    case -1: return ok;
+    case -1: return (float)inverter_frames();   /* decoded packets, counts on even when stale */
     case -2: return ok && inverter_get(GS_GRID_V) > 500;
     case -3: return ok && inverter_get(GS_LINE_DIR) == 2;
     case -4: return ok && inverter_get(GS_LINE_DIR) == 1;
