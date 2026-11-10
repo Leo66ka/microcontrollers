@@ -26,9 +26,14 @@ static bool tenth(int gs)
     return gs == GS_GRID_V || gs == GS_GRID_HZ || gs == GS_OUT_V || gs == GS_OUT_HZ || gs == GS_BAT_V || gs == GS_PV1_V;
 }
 
+/* "ok" (fresh data) was a listed output before fw 1.0.4: presets made then still bind
+ * signals to it, so it stays as a hidden output after the listed ones */
+#define OUT_OK_HIDDEN NOUTS
+
 int inv_mod_out_index(const char *name)
 {
     for (int i = 0; i < NOUTS; i++) if (!strcmp(OUTS[i].name, name)) return i;
+    if (!strcmp(name, "ok")) return OUT_OK_HIDDEN;
     return -1;
 }
 const char *inv_mod_out_name(int i) { return i >= 0 && i < NOUTS ? OUTS[i].name : NULL; }
@@ -111,8 +116,9 @@ void inv_mod_tick(uint32_t dt) { (void)dt; }
 
 float inv_mod_out(int i)
 {
-    if (!s_have || i < 0 || i >= NOUTS) return 0;
+    if (!s_have || i < 0 || i > OUT_OK_HIDDEN) return 0;
     bool ok = inverter_valid();
+    if (i == OUT_OK_HIDDEN) return ok;
     int gs = OUTS[i].gs;
     switch (gs) {
     case -1: return (float)inverter_frames();   /* decoded packets, counts on even when stale */
