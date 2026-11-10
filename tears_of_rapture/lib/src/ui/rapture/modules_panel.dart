@@ -154,7 +154,12 @@ class _ModuleTile extends StatelessWidget {
                 for (final e in m.outs.entries)
                   Chip(
                     visualDensity: VisualDensity.compact,
-                    backgroundColor: e.value == true
+                    // inverter "frames" is a count: lit while fresh data comes
+                    backgroundColor:
+                        e.value == true ||
+                            (m.type == 'inverter' &&
+                                e.key == 'frames' &&
+                                m.info['ok'] == true)
                         ? t.colorScheme.primaryContainer
                         : null,
                     label: Text(
