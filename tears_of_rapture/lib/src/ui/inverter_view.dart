@@ -44,7 +44,8 @@ class InverterCard extends StatelessWidget {
         Expanded(
           child: Text(
             '${inv.mode == 'sim' ? 'СИМУЛЯЦИЯ' : 'COM-порт'} · '
-            '${stale ? (inv.frames == 0 ? 'данных нет' : 'данные устарели') : 'обновлено ${(inv.ageMs / 1000).toStringAsFixed(0)} с назад'}'
+            '${stale ? (inv.link != null ? inv.link!.title : (inv.frames == 0 ? 'данных нет' : 'данные устарели')) : 'обновлено ${(inv.ageMs / 1000).toStringAsFixed(0)} с назад'}'
+            '${inv.link != null && inv.link!.noReply > 0 ? ' · без ответа ${inv.link!.noReply} из ${inv.link!.queries}' : ''}'
             ' · кадров ${inv.frames}${inv.crcErrors > 0 ? ', ошибок CRC ${inv.crcErrors}' : ''}',
             style: t.textTheme.bodySmall,
           ),
@@ -60,13 +61,16 @@ class InverterCard extends StatelessWidget {
           children: [
             head,
             const SizedBox(height: 8),
-            Text(
-              inv.mode == 'uart'
-                  ? 'Ответов от инвертора нет. Проверьте TX/RX (их часто путают), преобразователь уровня и общий GND. '
-                        'Если инвертор опрашивает другое устройство, включите «только слушать».'
-                  : 'Ждём первые данные…',
-              style: t.textTheme.bodySmall,
-            ),
+            if (inv.link != null)
+              _LinkInfo(link: inv.link!)
+            else
+              Text(
+                inv.mode == 'uart'
+                    ? 'Ответов от инвертора нет. Проверьте TX/RX (их часто путают), преобразователь уровня и общий GND. '
+                          'Если инвертор опрашивает другое устройство, включите «только слушать».'
+                    : 'Ждём первые данные…',
+                style: t.textTheme.bodySmall,
+              ),
           ],
         ),
       );
@@ -182,6 +186,44 @@ class InverterCard extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// COM-port diagnostics while no data comes: what is wrong and the raw bytes.
+class _LinkInfo extends StatelessWidget {
+  const _LinkInfo({required this.link});
+
+  final InverterLink link;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context);
+    final small = t.textTheme.bodySmall;
+    final mono = small?.copyWith(fontFamily: 'Menlo', fontSize: 10);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          link.title,
+          style: small?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: link.good ? _green : t.colorScheme.error,
+          ),
+        ),
+        if (link.hint.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(link.hint, style: small),
+        ],
+        const SizedBox(height: 6),
+        Text(
+          'Запросов ${link.queries}, без ответа ${link.noReply}, принято байт ${link.rxBytes}'
+          '${link.protocol >= 0 ? ', протокол PI${link.protocol}' : ''}',
+          style: small,
+        ),
+        if (link.lastRxHex.isNotEmpty)
+          SelectableText('Последние байты: ${link.lastRxHex}', style: mono),
+      ],
     );
   }
 }

@@ -28,6 +28,14 @@ static int s_mode_code = -1;           /* MOD: 0 power on, 1 standby, 2 bypass, 
 static int64_t s_updated_us;
 static uint32_t s_frames, s_crc_errors, s_bad_frames;
 static char s_last_raw[128];
+
+/* line diagnostics (reset when the COM port opens) */
+enum { CMD_NONE, CMD_GS, CMD_MOD, CMD_PI };
+static int s_pending = CMD_NONE;       /* query waiting for its reply (CMD_NONE when listening) */
+static uint32_t s_rx_bytes, s_queries, s_no_reply, s_other_proto, s_naks;
+static int s_proto = -1;               /* protocol number the inverter reported (18 = PI18), -1 unknown */
+static uint8_t s_last_rx[24];          /* last bytes from the line, whatever they were */
+static size_t s_last_rx_len;
 static uint8_t s_rx[BUF_SIZE];
 static size_t s_rx_len;
 static bool s_uart_on;
@@ -101,9 +109,15 @@ static void handle_frame(const uint8_t *f, size_t len)
         }
         s_updated_us = esp_timer_get_time();
         s_frames++;
+        if (s_proto < 0) s_proto = 18;   /* a GS reply is PI18 */
+        s_pending = CMD_NONE;
     } else if (commas == 0 && dl == 2) {
-        s_mode_code = atoi(data);   /* MOD reply */
+        /* "^D005NN": the MOD reply (00..06) or the PI reply (protocol number, 18) */
+        int v = atoi(data);
+        if (s_pending == CMD_PI || (s_pending == CMD_NONE && v > 9)) s_proto = v;
+        else s_mode_code = v;
         s_frames++;
+        s_pending = CMD_NONE;
     } else {
         s_bad_frames++;   /* another reply (e.g. ^1 / ^0 for settings) or garbage */
     }
@@ -117,18 +131,30 @@ static void feed(const uint8_t *b, size_t n)
         if (s_rx_len >= BUF_SIZE) s_rx_len = 0;   /* garbage without frames: start over */
         s_rx[s_rx_len++] = b[i];
         if (b[i] != '\r') continue;
-        /* a frame ends with CR: find its "^D" start */
-        for (size_t st = 0; st + 5 <= s_rx_len; st++) {
+        /* a frame ends with CR: find the "^D" start whose declared length fits
+         * (an earlier "^D" can be a broken reply that lost its own CR) */
+        bool seen = false, done = false;
+        for (size_t st = 0; st + 5 <= s_rx_len && !done; st++) {
             if (s_rx[st] != '^' || s_rx[st + 1] != 'D') continue;
+            seen = true;
             int declared = (s_rx[st + 2] - '0') * 100 + (s_rx[st + 3] - '0') * 10 + (s_rx[st + 4] - '0');
-            size_t len = s_rx_len - st;
-            if (declared >= 3 && (size_t)declared + 5 == len) handle_frame(s_rx + st, len);
-            else {
-                xSemaphoreTake(s_lock, portMAX_DELAY);
-                s_bad_frames++;
-                xSemaphoreGive(s_lock);
+            if (declared >= 3 && (size_t)declared + 5 == s_rx_len - st) {
+                handle_frame(s_rx + st, s_rx_len - st);
+                done = true;
             }
-            break;
+        }
+        if (!done) {
+            /* not a PI18 data frame: tell why for the diagnostics */
+            bool pi30 = false, nak = false;
+            for (size_t st = 0; st + 1 < s_rx_len; st++) {
+                if (s_rx[st] == '(') pi30 = true;                              /* PI30: "(230.0 50.0 ..." / "(NAK" */
+                if (s_rx[st] == '^' && (s_rx[st + 1] == '0' || s_rx[st + 1] == '1')) nak = true;   /* PI18 ^0 / ^1 */
+            }
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            if (seen) s_bad_frames++;
+            else if (pi30) s_other_proto++;
+            else if (nak) s_naks++;
+            xSemaphoreGive(s_lock);
         }
         s_rx_len = 0;
     }
@@ -342,6 +368,13 @@ static void uart_open(const inverter_cfg_t *c)
     uart_set_pin(UART_PORT, c->tx_pin, c->rx_pin, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     s_uart_on = true;
     s_open_port = UART_PORT;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_rx_bytes = s_queries = s_no_reply = s_other_proto = s_naks = 0;
+    s_frames = s_crc_errors = s_bad_frames = 0;
+    s_proto = -1;
+    s_pending = CMD_NONE;
+    s_last_rx_len = 0;
+    xSemaphoreGive(s_lock);
     ESP_LOGI(TAG, "COM port: TX GPIO%u, RX GPIO%u, 2400 8N1, %s", (unsigned)c->tx_pin, (unsigned)c->rx_pin,
              c->poll ? "polling the inverter" : "listening only");
 }
@@ -384,13 +417,35 @@ static void inverter_task(void *arg)
         } else if (c->mode == INV_UART && s_uart_on) {
             if (c->poll && now >= next_query) {
                 next_query = now + (int64_t)interval * 1000;
+                /* PI (protocol id) first and then now and again until the inverter
+                 * confirms PI18; MOD every 6th query, GS otherwise */
+                int cmd = (s_proto != 18 && q % 10 == 0) ? CMD_PI : (q % 6 == 3 ? CMD_MOD : CMD_GS);
+                q++;
                 char f[16];
-                size_t n = make_query(f, q++ % 6 == 0 ? "MOD" : "GS");
+                size_t n = make_query(f, cmd == CMD_PI ? "PI" : cmd == CMD_MOD ? "MOD" : "GS");
+                xSemaphoreTake(s_lock, portMAX_DELAY);
+                if (s_pending != CMD_NONE) s_no_reply++;   /* the previous query got no reply */
+                s_pending = cmd;
+                s_queries++;
+                xSemaphoreGive(s_lock);
+                s_rx_len = 0;   /* a reply belongs to this query: drop leftovers */
                 uart_write_bytes(UART_PORT, f, n);
             }
             uint8_t b[128];
             int n = uart_read_bytes(UART_PORT, b, sizeof(b), pdMS_TO_TICKS(100));
-            if (n > 0) feed(b, (size_t)n);
+            if (n > 0) {
+                xSemaphoreTake(s_lock, portMAX_DELAY);
+                s_rx_bytes += (uint32_t)n;
+                for (int i = 0; i < n; i++) {   /* keep the last bytes, oldest first */
+                    if (s_last_rx_len == sizeof(s_last_rx)) {
+                        memmove(s_last_rx, s_last_rx + 1, sizeof(s_last_rx) - 1);
+                        s_last_rx_len--;
+                    }
+                    s_last_rx[s_last_rx_len++] = b[i];
+                }
+                xSemaphoreGive(s_lock);
+                feed(b, (size_t)n);
+            }
         } else {
             vTaskDelay(pdMS_TO_TICKS(300));
         }
@@ -449,6 +504,32 @@ cJSON *inverter_status_json(void)
     cJSON_AddNumberToObject(o, "crc_errors", s_crc_errors);
     cJSON_AddNumberToObject(o, "bad_frames", s_bad_frames);
     cJSON_AddStringToObject(o, "last_raw", s_last_raw);
+    if (c->mode == INV_UART) {
+        /* what is wrong with the line, in one word, plus the numbers behind it */
+        const char *st;
+        if (ok) st = "ok";
+        else if (!c->poll && !s_rx_bytes) st = "waiting";        /* listening: nobody talks yet */
+        else if (!s_queries && c->poll) st = "starting";
+        else if (!s_rx_bytes) st = "silent";                      /* no byte at all: wiring, TX/RX, power */
+        else if (s_other_proto) st = "other_protocol";            /* "(..." replies: a PI30 inverter */
+        else if (s_crc_errors && !s_frames) st = "crc";           /* frames, but every CRC is wrong */
+        else if (s_naks && !s_frames) st = "nak";                 /* the inverter refuses our queries */
+        else if (s_frames) st = "stale";                          /* it answered before, not lately */
+        else st = "garbage";                                      /* bytes, but no frames: level converter, baud */
+        cJSON *l = cJSON_AddObjectToObject(o, "link");
+        cJSON_AddStringToObject(l, "state", st);
+        cJSON_AddNumberToObject(l, "protocol", s_proto);
+        cJSON_AddNumberToObject(l, "queries", s_queries);
+        cJSON_AddNumberToObject(l, "no_reply", s_no_reply);
+        cJSON_AddNumberToObject(l, "rx_bytes", s_rx_bytes);
+        cJSON_AddNumberToObject(l, "other_protocol", s_other_proto);
+        cJSON_AddNumberToObject(l, "nak", s_naks);
+        char hex[sizeof(s_last_rx) * 3 + 1];
+        size_t hn = 0;
+        for (size_t i = 0; i < s_last_rx_len; i++) hn += (size_t)snprintf(hex + hn, sizeof(hex) - hn, i ? " %02X" : "%02X", s_last_rx[i]);
+        hex[hn] = 0;
+        cJSON_AddStringToObject(l, "last_rx_hex", hex);
+    }
     if (s_updated_us) {
         cJSON *d = cJSON_AddObjectToObject(o, "data");
         static const char *const names[GS_COUNT] = {
