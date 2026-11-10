@@ -400,13 +400,19 @@ class _DeviceTile extends StatelessWidget {
                         if (serialSupported)
                           LinkChip(label: 'USB', active: device.hasUsb),
                         LinkChip(label: 'Wi-Fi', active: device.hasWifi),
+                        // only boards a scan has seen (the S2 has no Bluetooth)
+                        if (device.bleNearby)
+                          LinkChip(label: 'Bluetooth', active: device.hasBle),
                         LinkChip(label: 'Интернет', active: device.hasCloud),
                       ],
                     ),
                   ],
                 ),
               ),
-              if (!device.hasUsb && !device.hasWifi && !device.hasCloud)
+              if (!device.hasUsb &&
+                  !device.hasWifi &&
+                  !device.hasBle &&
+                  !device.hasCloud)
                 IconButton(
                   tooltip: 'Забыть контроллер',
                   icon: const Icon(Icons.delete_outline),

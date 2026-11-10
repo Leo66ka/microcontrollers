@@ -5,8 +5,10 @@ import 'dart:io';
 import 'package:bonsoir/bonsoir.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:universal_ble/universal_ble.dart';
 
 import 'device.dart';
+import 'link/ble_link.dart';
 import 'link/cloud_link.dart';
 import 'link/http_link.dart';
 import 'link/link.dart';
@@ -92,6 +94,7 @@ class DeviceRegistry extends ChangeNotifier {
       (_) => _probeManual(),
     );
     _startMdns();
+    unawaited(_startBle());
     await _loadCloudState();
     _startCloud(await CloudConfig.load());
     // Some phones (Android NSD) find nothing over mDNS: scan the network too,
@@ -282,6 +285,107 @@ class DeviceRegistry extends ChangeNotifier {
       return null;
     } finally {
       _httpProbing.remove(key);
+    }
+  }
+
+  // ------------------------------------------------------------ Bluetooth
+
+  Timer? _bleTimer;
+  bool _bleScanning = false;
+  final _bleConnecting = <String>{};
+
+  /// Controller id ("tor-a1b2c3", the advertised name) -> the platform's BLE id.
+  final _bleIds = <String, String>{};
+
+  /// Bluetooth off, no permission, no adapter: why boards are not searched.
+  String? bleProblem;
+
+  Future<void> _startBle() async {
+    if (!bleSupported) return;
+    try {
+      if (!await UniversalBle.hasPermissions()) {
+        await UniversalBle.requestPermissions();
+      }
+    } catch (e) {
+      bleProblem = 'нет разрешения на Bluetooth';
+      notifyListeners();
+      return;
+    }
+    await Future.delayed(const Duration(seconds: 2));
+    _scanBle();
+    _bleTimer = Timer.periodic(const Duration(seconds: 30), (_) => _scanBle());
+  }
+
+  /// Six seconds of listening for boards that advertise the controller service.
+  Future<void> _scanBle() async {
+    if (_bleScanning) return;
+    _bleScanning = true;
+    StreamSubscription<BleDevice>? sub;
+    try {
+      final state = await UniversalBle.getBluetoothAvailabilityState();
+      if (state != AvailabilityState.poweredOn) {
+        bleProblem = state == AvailabilityState.poweredOff
+            ? 'Bluetooth выключен'
+            : (state == AvailabilityState.unsupported ? 'нет Bluetooth' : null);
+        return;
+      }
+      bleProblem = null;
+      sub = UniversalBle.scanStream.listen(_onBleSeen);
+      await UniversalBle.startScan(
+        scanFilter: ScanFilter(withServices: [torBleService]),
+      );
+      await Future.delayed(const Duration(seconds: 6));
+    } catch (e) {
+      debugPrint('BLE scan: $e');
+    } finally {
+      try {
+        await UniversalBle.stopScan();
+      } catch (_) {}
+      await sub?.cancel();
+      _bleScanning = false;
+    }
+    _syncBle();
+  }
+
+  void _onBleSeen(BleDevice b) {
+    final name = b.name ?? b.rawName ?? '';
+    if (!name.startsWith('tor-')) return;
+    _bleIds[name] = b.deviceId;
+    _device(name).bleSeen = DateTime.now();
+  }
+
+  /// Bluetooth where it is the only way (or the user chose it); let it go
+  /// where USB or Wi-Fi serve: a board takes one Bluetooth connection only.
+  void _syncBle() {
+    for (final d in devices.values.toList()) {
+      final want = d.preferred == LinkKind.ble || (!d.hasUsb && !d.hasWifi);
+      if (want && !d.hasBle && d.bleNearby) connectBle(d);
+      if (!want && d.hasBle) d.dropBle();
+    }
+    notifyListeners();
+  }
+
+  /// Connects [d] over Bluetooth if a scan has seen it.
+  Future<void> connectBle(PumpDevice d) async {
+    final bid = _bleIds[d.id];
+    if (bid == null || d.hasBle || !_bleConnecting.add(d.id)) return;
+    try {
+      final l = await BleLink.connect(bid);
+      dynamic info;
+      try {
+        info = await l.request('info', timeout: const Duration(seconds: 4));
+      } catch (_) {}
+      if (info is! Map || info['id'] != d.id) {
+        await l.close();
+        return;
+      }
+      d.attachBle(l);
+      _afterInfo(d, info);
+      notifyListeners();
+    } catch (e) {
+      debugPrint('BLE ${d.id}: $e');
+    } finally {
+      _bleConnecting.remove(d.id);
     }
   }
 
@@ -545,6 +649,7 @@ class DeviceRegistry extends ChangeNotifier {
 
   /// Stops discovery and closes all links, waiting for the native side.
   Future<void> close() async {
+    _bleTimer?.cancel();
     await cloud?.stop();
     _usbTimer?.cancel();
     _manualTimer?.cancel();

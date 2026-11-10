@@ -4,12 +4,13 @@ library;
 
 import 'dart:async';
 
-enum LinkKind { usb, wifi, cloud }
+enum LinkKind { usb, wifi, ble, cloud }
 
 extension LinkKindLabel on LinkKind {
   String get label => switch (this) {
     LinkKind.usb => 'USB',
     LinkKind.wifi => 'Wi-Fi',
+    LinkKind.ble => 'Bluetooth',
     LinkKind.cloud => 'Интернет',
   };
 }

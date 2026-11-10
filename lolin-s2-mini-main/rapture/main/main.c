@@ -9,6 +9,7 @@
 #include "soc/soc_caps.h"
 #include "esp_log.h"
 #include "api.h"
+#include "ble.h"
 #include "cfg.h"
 #include "clock.h"
 #include "cloud.h"
@@ -46,6 +47,7 @@ void app_main(void)
     ESP_LOGI(TAG, "Rapture fw %s, id %s", FW_VERSION, device_id());
     display_start();
     net_start();
+    ble_start();         /* Bluetooth LE link to the app (S3, C3, C6; nothing on the S2) */
     /* Telegram bot: hidden for now (code kept in tg.c, API get/set_telegram still answers)
     tg_start(); */
     cloud_start();       /* remote access through the MQTT broker, if set */
