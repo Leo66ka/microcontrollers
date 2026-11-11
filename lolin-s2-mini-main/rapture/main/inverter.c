@@ -14,7 +14,6 @@
 #include "inverter.h"
 #include "inverter_emu.h"
 
-#define EMU_FRAME_MAX 128   /* "^Dnnn" + up to 103 data chars + CRC + CR */
 
 static const char *TAG = "inverter";
 
@@ -395,18 +394,6 @@ static void uart_open(const inverter_cfg_t *c)
              : c->poll ? "polling the inverter" : "listening only");
 }
 
-/* "05" -> "^D00505<crc hi><crc lo>\r" */
-static size_t make_reply(char *out, size_t size, const char *data)
-{
-    size_t n = (size_t)snprintf(out, size - 3, "^D%03u%s", (unsigned)(strlen(data) + 3), data);
-    if (n > size - 3) n = size - 3;
-    uint16_t c = crc_pi((const uint8_t *)out, n);
-    out[n++] = (char)(c >> 8);
-    out[n++] = (char)(c & 0xFF);
-    out[n++] = '\r';
-    return n;
-}
-
 static void inverter_task(void *arg)
 {
     int64_t next_query = 0;
@@ -448,11 +435,12 @@ static void inverter_task(void *arg)
             /* play the inverter: the recorded replies one by one, 100 ms apart
              * (as the dongle polled it), then a pause of interval_ms */
             if (now >= next_query) {
-                char f[EMU_FRAME_MAX];
-                size_t n = make_reply(f, sizeof(f), EMU_FRAMES[emu_i]);
+                /* sent as recorded, damaged frames and ^0 refusals included */
+                const uint8_t *f = (const uint8_t *)EMU_FRAMES[emu_i].b;
+                size_t n = EMU_FRAMES[emu_i].n;
                 uart_write_bytes(UART_PORT, f, n);
                 uart_wait_tx_done(UART_PORT, pdMS_TO_TICKS(1000));
-                feed((const uint8_t *)f, n);   /* show what we send in our own status */
+                feed(f, n);   /* show what we send in our own status */
                 xSemaphoreTake(s_lock, portMAX_DELAY);
                 s_emu_sent++;
                 if (++emu_i >= EMU_NFRAMES) {
