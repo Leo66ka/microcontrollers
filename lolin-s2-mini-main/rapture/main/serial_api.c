@@ -62,7 +62,14 @@ static bool s_rx_overflow;
 #if USE_TINYUSB
 static void usb_write(const char *data, size_t len)
 {
-    if (!tud_mounted()) return;
+    /* Mounted but no program has the port open (DTR off): nobody reads, the FIFO
+     * fills up and every log line would wait in the flush below. Drop, never block. */
+    if (!tud_cdc_n_connected(CDC)) return;
+    /* A log line written from inside this function (TinyUSB logs "Flush failed"
+     * when the flush below times out) comes back here while we hold the lock:
+     * waiting for it would deadlock this task and then every task that logs
+     * (the OTA update hung this way and the task watchdog rebooted the board). */
+    if (xSemaphoreGetMutexHolder(s_tx_lock) == xTaskGetCurrentTaskHandle()) return;
     xSemaphoreTake(s_tx_lock, portMAX_DELAY);
     while (len > 0) {
         size_t n = tinyusb_cdcacm_write_queue(CDC, (const uint8_t *)data, len);

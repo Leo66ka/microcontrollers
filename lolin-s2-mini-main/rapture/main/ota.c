@@ -28,7 +28,9 @@ static volatile bool s_busy;
 static volatile int s_progress = -1;    /* 0..100 while receiving, -1 idle */
 
 #define CHUNK 4096
-#define HEALTH_TIMEOUT_US (60LL * 1000 * 1000)
+/* time for the new firmware to get Wi-Fi back: a board far from the router
+ * can need more than a minute to reconnect */
+#define HEALTH_TIMEOUT_US (180LL * 1000 * 1000)
 
 static void reboot_task(void *arg)
 {
