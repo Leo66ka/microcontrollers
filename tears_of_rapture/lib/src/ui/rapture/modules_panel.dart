@@ -108,9 +108,6 @@ class _ModuleTile extends StatelessWidget {
             (info.remove('link') as Map).cast<String, dynamic>(),
           )
         : null;
-    final emu = m.type == 'inverter' && info['emu'] is Map
-        ? (info.remove('emu') as Map)
-        : null;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
@@ -194,17 +191,6 @@ class _ModuleTile extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
-            ),
-          if (emu != null)
-            Padding(
-              padding: const EdgeInsets.only(left: 28, top: 4),
-              child: Text(
-                'Эмулятор: шлёт запись с инвертора (${emu['frames']} кадров по кругу) · '
-                'отправлено ${emu['sent']}, кругов ${emu['cycles']}',
-                style: t.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
               ),
             ),
           if (info.isNotEmpty)

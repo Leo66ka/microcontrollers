@@ -83,7 +83,7 @@ static const char CATALOG[] =
     "e\":\"stop\",\"label\":\"Стоп\"},{\"name\":\"auto\",\"label\":\"Авто\"},{\"name\":\"off\",\"label\":\"Выкл\"}]},{\"type\":\"in"
     "verter\",\"name\":\"Инвертор PI18\",\"icon\":\"solar_power\",\"desc\":\"Гибридный инвертор (Easun / MPP Solar / "
     "Voltronic) по COM-порту через преобразователь RS232, или встроенный симулятор.\",\"params\":[{\"key\":\"mo"
-    "de\",\"label\":\"Режим\",\"kind\":\"enum\",\"default\":\"sim\",\"options\":[[\"sim\",\"Симулятор\"],[\"uart\",\"COM-порт\"],[\"emu\",\"Эмулятор: шлёт запись с инвертора\"]"
+    "de\",\"label\":\"Режим\",\"kind\":\"enum\",\"default\":\"sim\",\"options\":[[\"sim\",\"Симулятор\"],[\"uart\",\"COM-порт\"]"
     ",[\"off\",\"Выкл\"]]},{\"key\":\"uart\",\"label\":\"COM-порт (пин UART)\",\"kind\":\"uart\"},{\"key\":\"poll\",\"label\":\""
     "Опрашивать (выкл = только слушать)\",\"kind\":\"bool\",\"default\":true},{\"key\":\"interval_ms\",\"label\":\"Пери"
     "од опроса\",\"kind\":\"int\",\"unit\":\"мс\",\"default\":5000},{\"key\":\"check_crc\",\"label\":\"Проверять CRC\",\"kind"
