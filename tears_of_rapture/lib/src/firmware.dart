@@ -58,10 +58,10 @@ class FirmwareImage {
       16: 'esp32h2',
     };
     final chip = chips[bd.getUint16(12, Endian.little)];
-    const supported = {'esp32s2', 'esp32s3', 'esp32c3', 'esp32c6'};
+    const supported = {'esp32', 'esp32s2', 'esp32s3', 'esp32c3', 'esp32c6'};
     if (!supported.contains(chip)) {
       throw FormatException(
-        'прошивка для ${chip ?? 'неизвестного чипа'}: нужны ESP32-S2, S3, C3 или C6',
+        'прошивка для ${chip ?? 'неизвестного чипа'}: нужны ESP32, ESP32-S2, S3, C3 или C6',
       );
     }
     if (bd.getUint32(descOff, Endian.little) != 0xABCD5432) {

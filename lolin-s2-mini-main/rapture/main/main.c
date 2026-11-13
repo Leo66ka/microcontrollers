@@ -33,7 +33,7 @@ static void *json_malloc(size_t n)
 
 void app_main(void)
 {
-#if SOC_SPIRAM_SUPPORTED
+#if CONFIG_SPIRAM
     cJSON_Hooks hooks = {.malloc_fn = json_malloc, .free_fn = free};
     cJSON_InitHooks(&hooks);
 #else

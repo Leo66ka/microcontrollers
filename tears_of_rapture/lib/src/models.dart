@@ -107,6 +107,7 @@ class DeviceInfo {
   /// ESP-IDF target of the controller, from the model ("lolin_s3_mini_zap" ->
   /// esp32s3); null for firmware that does not say.
   String? get chipTarget {
+    if (model.startsWith('wroom_esp32_')) return 'esp32'; // classic ESP32
     final m = RegExp(r'_(s2|s3|c3|c6)_').firstMatch(model);
     return m == null ? null : 'esp32${m.group(1)}';
   }

@@ -9,10 +9,13 @@
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "soc/soc_caps.h"
+#include "sdkconfig.h"
+/* touch sensing of the S2 / S3 (the classic ESP32 has the older touch hardware: not used) */
+#define TOUCH_V2 (SOC_TOUCH_SENSOR_SUPPORTED && !CONFIG_IDF_TARGET_ESP32)
 #if SOC_PCNT_SUPPORTED
 #include "driver/pulse_cnt.h"
 #endif
-#if SOC_TOUCH_SENSOR_SUPPORTED
+#if TOUCH_V2
 #include "driver/touch_pad.h"
 #else
 typedef int touch_pad_t;
@@ -438,8 +441,8 @@ static const drv_out_t TOUCH_OUTS[] = {{"touched", 0}, {"toggle", 0}, {"value", 
 
 static const char *touch_check(const cfg_t *c, const mod_cfg_t *m)
 {
-#if !SOC_TOUCH_SENSOR_SUPPORTED
-    return "touch: ESP32-S2 / S3 only (this chip has no touch sensing)";
+#if !TOUCH_V2
+    return "touch: ESP32-S2 / S3 only";
 #endif
     int g = drv_gpio(m, "pin");
     if (g < 1 || g > 14) return "touch pins: GPIO1-14";
@@ -454,7 +457,7 @@ static void *touch_start(const cfg_t *c, const mod_cfg_t *m, char *err, size_t e
     s->g = drv_gpio(m, "pin");
     s->pad = (touch_pad_t)s->g;   /* S2 / S3: TOUCH n = GPIO n */
     s->thr = (float)fmax(1, drv_num(m, "threshold", 3)) / 100.0f;
-#if SOC_TOUCH_SENSOR_SUPPORTED
+#if TOUCH_V2
     if (!inited) {
         touch_pad_init();
         touch_pad_set_fsm_mode(TOUCH_FSM_MODE_TIMER);
@@ -474,7 +477,7 @@ static void touch_tick(void *st, uint32_t dt)
 {
     touch_t *s = st;
     uint32_t v = 0;
-#if SOC_TOUCH_SENSOR_SUPPORTED
+#if TOUCH_V2
     if (touch_pad_read_raw_data(s->pad, &v) != ESP_OK || !v) return;
 #else
     return;

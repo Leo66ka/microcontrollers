@@ -612,11 +612,12 @@ class _ModuleDialogState extends State<ModuleDialog> {
     final role = _role(p.role);
     final cur = v is num ? v.toInt() : null;
     return DropdownButtonFormField<int>(
-      initialValue: cur != null && role.contains(cur) ? cur : 0,
+      // -1 = not wired: GPIO0 is a real choice (ESP32: the LCD's E pin)
+      initialValue: cur != null && role.contains(cur) ? cur : -1,
       isExpanded: true,
       decoration: _dec(p),
       items: [
-        const DropdownMenuItem(value: 0, child: Text('— не подключено —')),
+        const DropdownMenuItem(value: -1, child: Text('— не подключено —')),
         for (final g in role)
           DropdownMenuItem(
             value: g,
@@ -630,7 +631,7 @@ class _ModuleDialogState extends State<ModuleDialog> {
             ),
           ),
       ],
-      onChanged: (x) => _set(p.key, x == null || x == 0 ? null : x),
+      onChanged: (x) => _set(p.key, x == null || x < 0 ? null : x),
     );
   }
 

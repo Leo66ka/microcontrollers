@@ -10,6 +10,10 @@
  *
  * Flashing: opening the port at 1200 baud (or the "bootloader" API command)
  * reboots into the ROM download mode, see flash.sh.
+ *
+ * Classic ESP32 (no USB in the chip): the same lines go over UART0, through the
+ * board's USB-UART bridge (CP2102 / CH340), 115200 baud. esptool resets the
+ * chip into the ROM loader itself (DTR / RTS); "bootloader" just restarts.
  */
 #include <stdio.h>
 #include <stdarg.h>
@@ -27,13 +31,22 @@
 #if CONFIG_TINYUSB_CDC_ENABLED
 /* S2 / S3: our own USB device (TinyUSB CDC) */
 #define USE_TINYUSB 1
+#define USE_UART 0
 #include "soc/rtc_cntl_reg.h"
 #include "tinyusb.h"
 #include "tinyusb_default_config.h"
 #include "tinyusb_cdc_acm.h"
+#elif CONFIG_IDF_TARGET_ESP32
+/* classic ESP32: UART0 through the board's USB-UART bridge */
+#define USE_TINYUSB 0
+#define USE_UART 1
+#include "driver/uart.h"
+#include "esp_timer.h"
+#define CON_UART UART_NUM_0
 #else
 /* C3 / C6: the chip's built-in USB-Serial-JTAG (also used by the ROM for flashing) */
 #define USE_TINYUSB 0
+#define USE_UART 0
 #include "driver/usb_serial_jtag.h"
 #if CONFIG_IDF_TARGET_ESP32C6
 #include "soc/lp_aon_reg.h"
@@ -83,6 +96,19 @@ static void usb_write(const char *data, size_t len)
         len -= n;
     }
     tinyusb_cdcacm_write_flush(CDC, 0);
+    xSemaphoreGive(s_tx_lock);
+}
+#elif USE_UART
+static void usb_write(const char *data, size_t len)
+{
+    /* the bridge drains 11.5 KB/s whether anyone listens or not: never wait,
+     * drop what does not fit (also when a log line comes from inside here) */
+    if (xSemaphoreGetMutexHolder(s_tx_lock) == xTaskGetCurrentTaskHandle()) return;
+    xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+    size_t room = 0;
+    if (uart_get_tx_buffer_free_size(CON_UART, &room) == ESP_OK && room >= len) {
+        uart_write_bytes(CON_UART, data, len);
+    }
     xSemaphoreGive(s_tx_lock);
 }
 #else
@@ -147,11 +173,18 @@ int serial_api_last_logs(char out[][100], int max)
     return n;
 }
 
+#if USE_UART
+static volatile int64_t s_last_cmd_us;   /* a UART cannot tell whether a program listens */
+#endif
+
 int serial_api_usb_state(void)
 {
 #if USE_TINYUSB
     if (!tud_mounted()) return 0;
     return tud_cdc_n_connected(0) ? 2 : 1;
+#elif USE_UART
+    /* "app" while commands come (the app polls every few seconds), else unknown */
+    return s_last_cmd_us && esp_timer_get_time() - s_last_cmd_us < 30000000LL ? 2 : 0;
 #else
     return usb_serial_jtag_is_connected() ? 2 : 0;
 #endif
@@ -206,6 +239,15 @@ static void on_rx(int itf, cdcacm_event_t *event)
     size_t n = 0;
     while (tinyusb_cdcacm_read(itf, buf, sizeof(buf), &n) == ESP_OK && n > 0) rx_feed(buf, n);
 }
+#elif USE_UART
+static void uart_rx_task(void *arg)
+{
+    uint8_t buf[128];
+    while (1) {
+        int n = uart_read_bytes(CON_UART, buf, sizeof(buf), pdMS_TO_TICKS(50));
+        if (n > 0) rx_feed(buf, (size_t)n);
+    }
+}
 #else
 static void jtag_rx_task(void *arg)
 {
@@ -235,6 +277,14 @@ static void on_line_coding(int itf, cdcacm_event_t *event)
 
 void serial_api_reboot_to_bootloader(void)
 {
+#if USE_UART
+    /* no way to enter the ROM loader from software here: esptool does it with
+     * DTR / RTS of the USB-UART bridge. A plain restart. */
+    ESP_LOGW("usb", "ESP32: flash with esptool (it resets the chip itself); restarting");
+    health_stop_watch();
+    vTaskDelay(pdMS_TO_TICKS(50));
+    esp_restart();
+#endif
     ESP_LOGW("usb", "rebooting into ROM download mode for flashing (outputs are held)");
     health_stop_watch();   /* the ROM loader does not feed the ULP watchdog */
     vTaskDelay(pdMS_TO_TICKS(50));
@@ -247,6 +297,8 @@ void serial_api_reboot_to_bootloader(void)
     REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
 #elif CONFIG_IDF_TARGET_ESP32C6
     REG_WRITE(LP_AON_SYS_CFG_REG, LP_AON_FORCE_DOWNLOAD_BOOT);
+#elif USE_UART
+    /* not reached */
 #else
     REG_WRITE(RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT);
 #endif
@@ -259,6 +311,9 @@ static void serial_task(void *arg)
         char *line;
         if (xQueueReceive(s_lines, &line, portMAX_DELAY) != pdTRUE) continue;
         if (line[0] == '{') {
+#if USE_UART
+            s_last_cmd_us = esp_timer_get_time();
+#endif
             char *out = api_handle(line, "usb");
             if (out) {
                 size_t len = strlen(out);
@@ -292,6 +347,9 @@ void serial_api_start(void)
         .callback_line_coding_changed = on_line_coding,
     };
     ESP_ERROR_CHECK(tinyusb_cdcacm_init(&acm));
+#elif USE_UART
+    ESP_ERROR_CHECK(uart_driver_install(CON_UART, 2048, 4096, 0, NULL, 0));
+    xTaskCreate(uart_rx_task, "uart_rx", 3072, NULL, 5, NULL);
 #else
     usb_serial_jtag_driver_config_t jc = {.tx_buffer_size = 4096, .rx_buffer_size = 2048};
     ESP_ERROR_CHECK(usb_serial_jtag_driver_install(&jc));

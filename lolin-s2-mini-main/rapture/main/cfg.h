@@ -45,8 +45,9 @@
 
 #include "soc/soc_caps.h"
 /* A preset change briefly holds two copies of cfg_t. S2/S3 keep them in PSRAM
- * (~98 KB each); C3/C6 have no PSRAM, so their limits are smaller (~22 KB). */
-#if SOC_SPIRAM_SUPPORTED
+ * (~98 KB each); C3/C6 and the classic ESP32 build have no PSRAM, so their limits are smaller (~22 KB). */
+#include "sdkconfig.h"
+#if CONFIG_SPIRAM
 #define CFG_MAX_PINS    32
 #define CFG_MAX_SIGNALS 32
 #define CFG_MAX_BINDS   10      /* per signal */

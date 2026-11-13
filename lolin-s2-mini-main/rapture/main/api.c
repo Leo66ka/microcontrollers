@@ -187,16 +187,14 @@ static bool r_any(int g) { return board_pin_exists(g) && !board_reserved_reason(
 static bool r_in(int g) { return (board_pin_exists(g) && g == board_boot_pin()) || r_any(g); }
 static bool r_out(int g)
 {
-#if CONFIG_IDF_TARGET_ESP32S2
-    if (g == 46) return false;
-#endif
+    if (board_pin_input_only(g)) return false;
     return r_any(g);
 }
 static bool r_adc(int g) { return r_any(g) && board_pin_adc(g) > 0; }
 static bool r_ulp(int g) { return r_any(g) && board_pin_is_rtc(g); }
 static bool r_touch(int g)
 {
-#if SOC_TOUCH_SENSOR_SUPPORTED
+#if SOC_TOUCH_SENSOR_SUPPORTED && !CONFIG_IDF_TARGET_ESP32
     return r_any(g) && g >= 1 && g <= 14;
 #else
     return false;   /* no capacitive touch on C3 / C6 */

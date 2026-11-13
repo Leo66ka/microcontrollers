@@ -11,6 +11,8 @@
 #define FW_BOARD   "generic_c3"
 #elif CONFIG_IDF_TARGET_ESP32C6
 #define FW_BOARD   "generic_c6"
+#elif CONFIG_IDF_TARGET_ESP32
+#define FW_BOARD   "wroom_esp32"
 #else
 #define FW_BOARD   "lolin_s2_mini"
 #endif

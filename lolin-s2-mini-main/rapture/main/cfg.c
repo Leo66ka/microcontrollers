@@ -293,9 +293,7 @@ static const char *parse_gpio_list(cJSON *g, pin_cfg_t *p, int want)
 
 static bool can_output(int g)
 {
-#if CONFIG_IDF_TARGET_ESP32S2
-    if (g == 46) return false;   /* input only on the S2 */
-#endif
+    if (board_pin_input_only(g)) return false;   /* S2 GPIO46, ESP32 GPIO34-39 */
     return board_pin_exists(g) && !board_reserved_reason(g);
 }
 
@@ -585,6 +583,12 @@ static cJSON *default_preset(void)
         "{\"type\":\"ws2812\",\"gpio\":8,\"label\":\"RGB на плате\",\"count\":1,\"brightness\":30}],"
         "\"signals\":[{\"id\":\"led\",\"name\":\"Светодиод\",\"icon\":\"lightbulb\",\"kind\":\"bool\","
         "\"src\":{\"type\":\"manual\"},\"bind\":[{\"pin\":8,\"fx\":{\"fx\":\"solid\",\"color\":\"#00a0ff\"}}]}]}";
+#elif CONFIG_IDF_TARGET_ESP32
+    /* ESP32-WROOM DevKit: OLED on the usual I2C pins 21 / 22; the rest is added in the app */
+    const char *js =
+        "{\"name\":\"Пусто\",\"pins\":["
+        "{\"type\":\"i2c\",\"gpio\":[21,22],\"label\":\"Экран\",\"device\":\"ssd1306\",\"addr\":60}],"
+        "\"signals\":[]}";
 #elif CONFIG_IDF_TARGET_ESP32S3
     const char *js =
         "{\"name\":\"Пусто\",\"pins\":["

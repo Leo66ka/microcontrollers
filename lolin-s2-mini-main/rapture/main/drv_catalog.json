@@ -754,6 +754,173 @@
   ]
  },
  {
+  "type": "lcd",
+  "group": "act",
+  "name": "Текстовый LCD (HD44780: 1602, 2004)",
+  "icon": "text_fields",
+  "desc": "Символьный дисплей на контроллере HD44780, 4-битная шина (RS, E, D4–D7). Показывает то же, что OLED (имя, сигналы «на экран», Wi-Fi, IP, время — страницами), или свои строки с подстановками: {id сигнала} — значение с единицей, {time}, {hm}, {date}, {ip}, {name}. Русские буквы — латиницей (в шрифте LCD кириллицы нет).",
+  "wiring": "RS, E, D4–D7 — на любые выходы (на ESP32 можно и GPIO0). RW — на землю или на пин (держится 0). D0–D3 не подключаются. Подсветка (A/K) — через транзистор или напрямую, если модуль позволяет. Контраст — потенциометр на V0. LCD питается от 5 В: ESP32 выдаёт 3,3 В, большинство модулей это принимают.",
+  "params": [
+   {
+    "key": "rs",
+    "label": "RS",
+    "kind": "gpio",
+    "role": "out"
+   },
+   {
+    "key": "en",
+    "label": "E (enable)",
+    "kind": "gpio",
+    "role": "out"
+   },
+   {
+    "key": "d4",
+    "label": "D4",
+    "kind": "gpio",
+    "role": "out"
+   },
+   {
+    "key": "d5",
+    "label": "D5",
+    "kind": "gpio",
+    "role": "out"
+   },
+   {
+    "key": "d6",
+    "label": "D6",
+    "kind": "gpio",
+    "role": "out"
+   },
+   {
+    "key": "d7",
+    "label": "D7",
+    "kind": "gpio",
+    "role": "out"
+   },
+   {
+    "key": "rw",
+    "label": "RW (необязательно)",
+    "kind": "gpio",
+    "role": "out",
+    "help": "пусто = RW на земле"
+   },
+   {
+    "key": "bl",
+    "label": "Подсветка (необязательно)",
+    "kind": "gpio",
+    "role": "out"
+   },
+   {
+    "key": "cols",
+    "label": "Символов в строке",
+    "kind": "int",
+    "default": 16,
+    "help": "16 для 1602, 20 для 2004"
+   },
+   {
+    "key": "rows",
+    "label": "Строк",
+    "kind": "int",
+    "default": 2,
+    "help": "1, 2 или 4"
+   },
+   {
+    "key": "content",
+    "label": "Что показывать",
+    "kind": "enum",
+    "default": "screen",
+    "options": [
+     [
+      "screen",
+      "как на OLED (страницами)"
+     ],
+     [
+      "lines",
+      "свои строки"
+     ]
+    ]
+   },
+   {
+    "key": "page_s",
+    "label": "Смена страницы",
+    "kind": "int",
+    "unit": "с",
+    "default": 4
+   },
+   {
+    "key": "line1",
+    "label": "Строка 1",
+    "kind": "text",
+    "default": "{name}",
+    "help": "{id} — значение сигнала, {time} {hm} {date} {ip} {name}"
+   },
+   {
+    "key": "line2",
+    "label": "Строка 2",
+    "kind": "text",
+    "default": "{date} {hm}"
+   },
+   {
+    "key": "line3",
+    "label": "Строка 3",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "key": "line4",
+    "label": "Строка 4",
+    "kind": "text",
+    "default": ""
+   },
+   {
+    "key": "backlight",
+    "label": "Подсветка включена",
+    "kind": "bool",
+    "default": true
+   }
+  ],
+  "outs": [
+   {
+    "name": "page",
+    "label": "Страница",
+    "value": true
+   },
+   {
+    "name": "backlight",
+    "label": "Подсветка",
+    "value": false
+   }
+  ],
+  "actions": [
+   {
+    "name": "backlight",
+    "label": "Подсветка вкл/выкл"
+   },
+   {
+    "name": "message",
+    "label": "Сообщение",
+    "args": [
+     {
+      "key": "text",
+      "label": "Текст (| — новая строка)",
+      "kind": "text",
+      "default": "Привет|LCD"
+     },
+     {
+      "key": "seconds",
+      "label": "Секунд",
+      "kind": "int",
+      "default": 5
+     }
+    ]
+   },
+   {
+    "name": "reinit",
+    "label": "Перезапустить LCD"
+   }
+  ]
+ },
+ {
   "type": "encoder",
   "group": "input",
   "name": "Энкодер (ручка)",
@@ -2414,8 +2581,8 @@
   "group": "time",
   "name": "Меандр от ULP",
   "icon": "monitor_heart",
-  "desc": "Сопроцессор ULP выводит меандр на пин: светодиод мигает, пока ULP работает. ULP следит за основным ядром и перезапускает плату, если оно зависло; этот модуль показывает, что сторож жив. Только ESP32-S2 / S3.",
-  "wiring": "Светодиод через резистор 330 Ом–1 кОм от пина к GND (пин RTC: GPIO1–21).",
+  "desc": "Сопроцессор ULP выводит меандр на пин: светодиод мигает, пока ULP работает. ULP следит за основным ядром и перезапускает плату, если оно зависло; этот модуль показывает, что сторож жив. ESP32, ESP32-S2, S3.",
+  "wiring": "Светодиод через резистор 330 Ом–1 кОм от пина к GND. Пин RTC: на S2/S3 GPIO1–21, на ESP32 — 0, 2, 4, 12–15, 25–27, 32, 33.",
   "params": [
    {
     "key": "pin",

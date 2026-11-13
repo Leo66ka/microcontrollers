@@ -12,6 +12,11 @@ static const uint8_t PINS[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
 /* ESP32-C3 boards (SuperMini, DevKitM...): every GPIO that is not the flash */
 static const uint8_t PINS[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 21};
 #define BOARD_NAME "ESP32-C3"
+#elif CONFIG_IDF_TARGET_ESP32
+/* ESP32-WROOM-32 DevKit (30 / 38 pins): every GPIO that is not the flash or UART0 */
+static const uint8_t PINS[] = {0, 2, 4, 5, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27,
+                               32, 33, 34, 35, 36, 39, 1, 3};
+#define BOARD_NAME "ESP32-WROOM-32"
 #elif CONFIG_IDF_TARGET_ESP32C6
 /* ESP32-C6 boards (SuperMini, DevKitC-1...): every GPIO that is not the flash / USB */
 static const uint8_t PINS[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23};
@@ -30,6 +35,12 @@ const char *board_reserved_reason(int pin)
     case 9:  return "кнопка BOOT (загрузка)";
     case 18: case 19: return "USB";
     case 11: case 12: case 13: case 14: case 15: case 16: case 17: return "флеш";
+    default: return NULL;
+    }
+#elif CONFIG_IDF_TARGET_ESP32
+    switch (pin) {
+    case 1: case 3: return "UART0: USB-кабель (логи, команды, прошивка)";
+    case 6: case 7: case 8: case 9: case 10: case 11: return "флеш";
     default: return NULL;
     }
 #elif CONFIG_IDF_TARGET_ESP32C6
@@ -56,6 +67,12 @@ const char *board_pin_note(int pin)
 #if CONFIG_IDF_TARGET_ESP32C3
     if (pin == 8) return "встроенный светодиод; загрузочный: не тяните к земле при включении";
     if (pin == 2) return "загрузочный: не тяните к земле при включении";
+#elif CONFIG_IDF_TARGET_ESP32
+    if (pin == 0) return "кнопка BOOT, загрузочный: при включении не тяните к земле";
+    if (pin == 2) return "загрузочный (на многих платах синий светодиод): при включении не тяните к питанию";
+    if (pin == 12) return "загрузочный: при включении должен быть 0 (иначе флеш на 1,8 В и плата не стартует)";
+    if (pin == 5 || pin == 15) return "загрузочный: при включении не тяните к земле";
+    if (pin >= 34) return "только вход, без подтяжек";
 #elif CONFIG_IDF_TARGET_ESP32C6
     if (pin == 8) return "встроенный RGB-светодиод; загрузочный: не тяните к земле при включении";
     if (pin == 15) return "загрузочный: не тяните к земле при включении";
@@ -81,10 +98,16 @@ bool board_pin_exists(int pin)
     return false;
 }
 
-/* S2 / S3: RTC GPIOs (ULP, hold, deep sleep wake-up); C3: wake-up GPIOs; C6: LP GPIOs */
+/* S2 / S3 / ESP32: RTC GPIOs (ULP, hold, deep sleep wake-up); C3: wake-up GPIOs; C6: LP GPIOs */
 bool board_pin_is_rtc(int pin)
 {
-#if CONFIG_IDF_TARGET_ESP32C3
+#if CONFIG_IDF_TARGET_ESP32
+    switch (pin) {
+    case 0: case 2: case 4: case 12: case 13: case 14: case 15: case 25: case 26: case 27:
+    case 32: case 33: case 34: case 35: case 36: case 37: case 38: case 39: return true;
+    default: return false;
+    }
+#elif CONFIG_IDF_TARGET_ESP32C3
     return pin >= 0 && pin <= 5;
 #elif CONFIG_IDF_TARGET_ESP32C6
     return pin >= 0 && pin <= 7;
@@ -93,9 +116,27 @@ bool board_pin_is_rtc(int pin)
 #endif
 }
 
+bool board_pin_input_only(int pin)
+{
+#if CONFIG_IDF_TARGET_ESP32
+    return pin >= 34 && pin <= 39;
+#elif CONFIG_IDF_TARGET_ESP32S2
+    return pin == 46;
+#else
+    return false;
+#endif
+}
+
 int board_pin_adc(int pin)
 {
-#if CONFIG_IDF_TARGET_ESP32C3
+#if CONFIG_IDF_TARGET_ESP32
+    if (pin >= 32 && pin <= 39) return 1;
+    /* ADC2 does not work while Wi-Fi is on */
+    switch (pin) {
+    case 0: case 2: case 4: case 12: case 13: case 14: case 15: case 25: case 26: case 27: return 2;
+    default: return 0;
+    }
+#elif CONFIG_IDF_TARGET_ESP32C3
     if (pin >= 0 && pin <= 4) return 1;
     if (pin == 5) return 2;
     return 0;

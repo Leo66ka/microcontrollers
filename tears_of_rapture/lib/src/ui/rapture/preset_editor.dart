@@ -462,7 +462,7 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
     final out = <int>[];
     for (final p in ty?.params ?? const <ModParam>[]) {
       final v = getKey(mod, p.key);
-      if (p.kind == 'gpio' && v is num && v > 0) out.add(v.toInt());
+      if (p.kind == 'gpio' && v is num && v >= 0) out.add(v.toInt());
       if (p.kind == 'gpios' && v is List) {
         for (final x in v) {
           if (x is num && x > 0) out.add(x.toInt());

@@ -23,6 +23,7 @@ const char *board_pin_note(int pin);        /* usable, with a caveat (strapping,
 int  board_boot_pin(void);                  /* BOOT button GPIO: reserved, but fine as an input */
 bool board_pin_exists(int pin);               /* pins on the board's headers */
 bool board_pin_is_rtc(int pin);               /* usable by the ULP / held through resets */
+bool board_pin_input_only(int pin);           /* S2: GPIO46; ESP32: GPIO34-39 */
 int  board_pin_adc(int pin);                  /* 1 = ADC1, 2 = ADC2 (shared with Wi-Fi), 0 = none */
 
 /* JSON helpers: {"gpio": n, "use": "...", "fn": "id"} items */

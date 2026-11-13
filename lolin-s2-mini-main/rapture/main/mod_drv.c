@@ -4,9 +4,9 @@
 #include "board.h"
 #include "mod_drv.h"
 
-/* every driver (mod_sense.c, mod_act.c, mod_input.c, mod_proto.c, mod_time.c, mod_link.c) */
+/* every driver (mod_sense.c, mod_act.c, mod_lcd.c, mod_input.c, mod_proto.c, mod_time.c, mod_link.c) */
 extern const mod_drv_t DRV_DS18B20, DRV_DHT, DRV_I2C_ENV, DRV_DISTANCE, DRV_CURRENT;
-extern const mod_drv_t DRV_SERVO, DRV_BUZZER, DRV_STEPPER;
+extern const mod_drv_t DRV_SERVO, DRV_BUZZER, DRV_STEPPER, DRV_LCD;
 extern const mod_drv_t DRV_ENCODER, DRV_SMART_BUTTON, DRV_KEYPAD, DRV_TOUCH;
 extern const mod_drv_t DRV_UART_LINK, DRV_MODBUS, DRV_IR, DRV_I2C_SCAN, DRV_DMX;
 extern const mod_drv_t DRV_SCHEDULE, DRV_CYCLE, DRV_SUN, DRV_SLEEP, DRV_TIMERS;
@@ -15,7 +15,7 @@ extern const mod_drv_t DRV_MATH, DRV_COUNTER, DRV_PID, DRV_THERMOSTAT;
 
 static const mod_drv_t *const DRIVERS[] = {
     &DRV_DS18B20, &DRV_DHT, &DRV_I2C_ENV, &DRV_DISTANCE, &DRV_CURRENT,
-    &DRV_SERVO, &DRV_BUZZER, &DRV_STEPPER,
+    &DRV_SERVO, &DRV_BUZZER, &DRV_STEPPER, &DRV_LCD,
     &DRV_ENCODER, &DRV_SMART_BUTTON, &DRV_KEYPAD, &DRV_TOUCH,
     &DRV_UART_LINK, &DRV_MODBUS, &DRV_IR, &DRV_I2C_SCAN, &DRV_DMX,
     &DRV_TIMERS, &DRV_SCHEDULE, &DRV_CYCLE, &DRV_SUN, &DRV_SLEEP,
@@ -115,11 +115,16 @@ const char *drv_check_gpio(const mod_cfg_t *m, const char *k, bool need, bool ou
     }
     if (!board_pin_exists(g)) { snprintf(s_msg, sizeof(s_msg), "GPIO%d is not on the board", g); return s_msg; }
     if (board_reserved_reason(g)) { snprintf(s_msg, sizeof(s_msg), "GPIO%d is reserved (%s)", g, board_reserved_reason(g)); return s_msg; }
-#if CONFIG_IDF_TARGET_ESP32S2
-    if (output && g == 46) return "GPIO46 is input only";
-#endif
+    if (output && board_pin_input_only(g)) { snprintf(s_msg, sizeof(s_msg), "GPIO%d is input only", g); return s_msg; }
     if (rtc && !board_pin_is_rtc(g)) { snprintf(s_msg, sizeof(s_msg), "GPIO%d is not an RTC pin", g); return s_msg; }
-    if (adc && board_pin_adc(g) != 1) { snprintf(s_msg, sizeof(s_msg), "GPIO%d: needs ADC1 (GPIO1-10)", g); return s_msg; }
+    if (adc && board_pin_adc(g) != 1) {
+#if CONFIG_IDF_TARGET_ESP32
+        snprintf(s_msg, sizeof(s_msg), "GPIO%d: needs ADC1 (GPIO32-39)", g);
+#else
+        snprintf(s_msg, sizeof(s_msg), "GPIO%d: needs ADC1 (GPIO1-10)", g);
+#endif
+        return s_msg;
+    }
     return NULL;
 }
 
