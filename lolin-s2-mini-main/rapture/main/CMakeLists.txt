@@ -3,7 +3,7 @@ set(srcs "main.c" "settings.c" "store.c" "cfg.c" "io.c" "sig.c" "fx.c" "font.c"
          "migrate.c" "mod.c" "mod_inverter.c" "mod_catalog.c" "inverter.c"
          "tg.c" "cloud.c" "hw.c" "link.c" "mod_drv.c" "mod_sense.c" "mod_act.c" "mod_input.c"
          "mod_proto.c" "mod_time.c" "mod_logic.c" "mod_bus.c" "api.c" "net.c" "serial_api.c"
-         "ssd1306.c" "ota.c" "display.c" "clock.c" "board.c" "health.c" "mod_ulpsq.c")
+         "ssd1306.c" "ota.c" "display.c" "clock.c" "board.c" "health.c" "mod_ulpsq.c" "ble.c")
 set(reqs esp_driver_gpio esp_driver_i2c esp_driver_ledc esp_driver_uart esp_wifi esp_netif
          esp_http_server nvs_flash json esp_timer app_update esp_adc mbedtls spi_flash esp_http_client esp-tls
          esp_driver_pcnt esp_driver_gptimer esp_driver_rmt driver)
@@ -19,9 +19,29 @@ else()
     list(APPEND reqs esp_driver_usb_serial_jtag)
 endif()
 
+# Bluetooth LE link to the app (main/ble.c): every chip but the S2, which has no Bluetooth
+if(NOT IDF_TARGET STREQUAL "esp32s2")
+    list(APPEND reqs bt)
+endif()
+
+# drv_catalog.json goes into the firmware without spaces and indents (-15 KB):
+# the C6 with Bluetooth barely fits its 1.5 MB app slot. Same JSON for the app.
+set(catalog_src "${CMAKE_CURRENT_LIST_DIR}/drv_catalog.json")
+set(catalog_min "${CMAKE_CURRENT_BINARY_DIR}/drv_catalog.json")
+if(NOT CMAKE_BUILD_EARLY_EXPANSION)
+    idf_build_get_property(python PYTHON)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${catalog_src}")
+    execute_process(
+        COMMAND "${python}" -c "import json,sys; d=json.load(open(sys.argv[1],encoding='utf-8')); open(sys.argv[2],'w',encoding='utf-8',newline='').write(json.dumps(d,ensure_ascii=False,separators=(',',':')))" "${catalog_src}" "${catalog_min}"
+        RESULT_VARIABLE catalog_rc)
+    if(NOT catalog_rc EQUAL 0)
+        message(FATAL_ERROR "drv_catalog.json is not valid JSON")
+    endif()
+endif()
+
 idf_component_register(SRCS ${srcs}
                        INCLUDE_DIRS "."
-                       EMBED_TXTFILES "preset.json" "drv_catalog.json"
+                       EMBED_TXTFILES "preset.json" "${catalog_min}"
                        REQUIRES ${reqs})
 
 if(with_ulp)

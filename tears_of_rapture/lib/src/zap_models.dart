@@ -270,6 +270,7 @@ class InverterStatus {
       badFrames = _i(j['bad_frames']),
       lastRaw = _s(j['last_raw']),
       feedGrid = j['feed_grid'] != false,
+      link = j['link'] is Map ? InverterLink.fromJson(_m(j['link'])) : null,
       data = j['data'] is Map ? InverterData.fromJson(_m(j['data'])) : null;
 
   final String mode; // off / uart / sim
@@ -278,7 +279,73 @@ class InverterStatus {
   final int frames, crcErrors, badFrames;
   final String lastRaw;
   final bool feedGrid;
+
+  /// COM-port diagnostics (firmware 1.0.2+, only in the uart mode).
+  final InverterLink? link;
   final InverterData? data;
+}
+
+/// What the COM port sees: one-word state and the counters behind it.
+class InverterLink {
+  InverterLink.fromJson(Map<String, dynamic> j)
+    : state = _s(j['state']),
+      protocol = (j['protocol'] as num?)?.toInt() ?? -1,
+      queries = _i(j['queries']),
+      noReply = _i(j['no_reply']),
+      rxBytes = _i(j['rx_bytes']),
+      otherProtocol = _i(j['other_protocol']),
+      nak = _i(j['nak']),
+      otherFrames = _i(j['other_frames']),
+      lastRxHex = _s(j['last_rx_hex']);
+
+  final String state;
+  final int protocol,
+      queries,
+      noReply,
+      rxBytes,
+      otherProtocol,
+      nak,
+      otherFrames;
+  final String lastRxHex;
+
+  bool get good => state == 'ok';
+
+  /// Short state for the card header.
+  String get title => switch (state) {
+    'ok' => 'связь есть',
+    'starting' => 'подключение…',
+    'waiting' => 'слушаем, данных пока нет',
+    'silent' => 'инвертор молчит',
+    'garbage' => 'приходит мусор',
+    'crc' => 'ошибки CRC',
+    'nak' => 'инвертор отклоняет запросы',
+    'other_protocol' => 'другой протокол (PI30)',
+    'stale' => 'ответы пропали',
+    _ => state,
+  };
+
+  /// What to check, in plain words.
+  String get hint => switch (state) {
+    'silent' =>
+      'От инвертора не пришло ни одного байта. Проверьте: TX и RX не перепутаны '
+          '(TX платы → RX инвертора), общий GND, питание MAX3232 (3,3 В), '
+          'кабель вставлен в порт RS232, а не в порт BMS или параллели.',
+    'garbage' =>
+      'Байты приходят, но это не кадры PI18. Обычно это значит: нет преобразователя уровня '
+          '(RS232 напрямую на GPIO нельзя: ±12 В), или перепутаны пины разъёма, или к порту '
+          'подключено что-то другое (Wi-Fi-модуль инвертора, BMS).',
+    'crc' =>
+      'Кадры приходят, но контрольная сумма не сходится: помехи или плохой контакт. '
+          'Укоротите кабель, проверьте GND. Можно временно отключить проверку CRC.',
+    'nak' => 'Инвертор отвечает «^0»: команда не понята. Возможно, это другая версия протокола.',
+    'other_protocol' =>
+      'Инвертор отвечает в формате «(…» — это протокол PI30 (команды QPIGS), а не PI18. '
+          'Этот инвертор пока не поддерживается.',
+    'stale' => 'Раньше инвертор отвечал, а сейчас перестал. Проверьте кабель и питание инвертора.',
+    'waiting' =>
+      'Режим «только слушать»: ждём, когда другое устройство опросит инвертор.',
+    _ => '',
+  };
 }
 
 class InverterConfig {

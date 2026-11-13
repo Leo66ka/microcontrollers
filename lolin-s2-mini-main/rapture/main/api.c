@@ -34,6 +34,7 @@
 #include "freertos/task.h"
 #include "soc/soc_caps.h"
 #include "api.h"
+#include "ble.h"
 #include "board.h"
 #include "cfg.h"
 #include "clock.h"
@@ -131,6 +132,10 @@ static cJSON *info_json(void)
     cJSON_AddStringToObject(w, "ap_ssid", ni.ap_ssid);
     cJSON_AddStringToObject(w, "ap_ip", "192.168.4.1");
     cJSON_AddStringToObject(w, "mdns", ni.hostname);
+    /* Bluetooth LE link (S3, C3, C6): advertised under the id, see ble.c */
+    cJSON *b = cJSON_AddObjectToObject(o, "ble");
+    cJSON_AddBoolToObject(b, "available", ble_available());
+    cJSON_AddBoolToObject(b, "connected", ble_connected());
     cJSON_AddStringToObject(o, "date", esp_app_get_description()->date);
     ota_info_json(o);
     cJSON_AddItemToObject(o, "health", health_json());

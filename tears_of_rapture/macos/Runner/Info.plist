@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Bluetooth: связь с контроллерами рядом, без Wi-Fi.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Tears Of Rapture ищет и управляет контроллерами насосов в вашей локальной сети.</string>
 	<key>NSBonjourServices</key>

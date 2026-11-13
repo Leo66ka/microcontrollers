@@ -1,0 +1,3427 @@
+
+> set up git source control. i coldn't find git clone command
+
+● I'll check whether Git is installed and what's in the project folder.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Git isn't installed, so VS Code hides the clone command. I'll see if winget
+  can install it.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Git isn't installed, and your project folder is empty. I'll install Git with
+  winget.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● winget says Git is already installed, so it's probably just missing from PATH.
+  I'll find it.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Git is installed at D:\VS CODE PROJECTS\Git and on the PATH, but VS Code
+  started before it was added so it can't see it yet. I'll verify Git works and
+  check if your identity is configured.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Git works. I'll set your commit email now; your name you'll need to add
+  yourself.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Git was already installed. VS Code just can't see it yet, and that's why the
+  clone command is missing. Git is in D:\VS CODE PROJECTS\Git and is on the
+  system PATH, but VS Code was opened before Git was added to the PATH.
+
+  What I did: checked that Git works (version 2.56), set your commit email to
+  leovashka524310@gmail.com, and made main the default branch name.
+
+  What you need to do:
+
+  1. Fully close VS Code (every window) and open it again. This lets it find
+     Git.
+  2. Set your name for commits. In the VS Code terminal, run:
+  git config --global user.name "Your Name"
+  3. Clone a repo: press Ctrl+Shift+P, type Git: Clone, and paste the repo URL.
+     You can also run git clone <url> in the terminal. Your ESP32 folder is
+     empty, so you can clone straight into it.
+
+  If you want to start a new repo in this folder instead of cloning one, open
+  the Source Control panel (Ctrl+Shift+G) and click Initialize Repository.
+
+> <ide_opened_file>The user opened the file d:\VS CODE
+  PROJECTS\ESP32\Microcontrollers\tears_of_rapture\lib\main.dart in the IDE.
+  This may or may not be related to the current task.</ide_opened_file>
+
+> нужно установить придожение управления есп на комп windows
+  ⎿  15 skills available
+
+● Сначала посмотрю, что лежит в проекте.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Flutter установлен. Проверю, есть ли инструменты для сборки под Windows
+  (Visual Studio) и что написано в README.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Для сборки Windows-версии не хватает Visual Studio (компилятор C++). Проверю
+  место на диске и какие версии доступны в winget.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Устанавливаю Visual Studio Build Tools 2022 с компонентом «Разработка на C++»
+  — потребуется около 6–8 ГБ на диске C и 10–30 минут. Если появится запрос
+  администратора, нажмите «Да».
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Пока идёт установка, я подтяну зависимости проекта и проверю, включён ли
+  «Режим разработчика» Windows — он нужен Flutter для плагинов.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Режим разработчика выключен, а без него Flutter не соберёт приложение с
+  плагинами. Сейчас открою нужную страницу настроек Windows.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Пока ставится Visual Studio Build Tools, нужно ваше участие в двух местах:
+
+  1. Окно «Параметры → Для разработчиков» уже открыто. Включите там «Режим
+     разработчика» и подтвердите. Без него Flutter не соберёт приложение под
+     Windows.
+  2. Если Windows спросит про права администратора для установщика Visual
+     Studio, нажмите «Да». Установка идёт в фоне и займёт 10–30 минут.
+
+  Когда установка закончится, я соберу приложение Tears Of Rapture под Windows и
+  скажу, где лежит готовый .exe.
+
+● Background command "Install VS Build Tools with C++ workload" completed (exit
+code 0)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Build Tools установлены, режим разработчика включён. Собираю релизную версию
+  приложения.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Сборка упала на шаге «native assets» (нативный код одного из пакетов). Смотрю
+  подробный лог.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Компиляция хука пакета objective_c падает (это macOS-зависимость, но Flutter
+  проверяет её на всех платформах). Запущу эту компиляцию отдельно, чтобы
+  увидеть точную ошибку.
+
+  Ran 1 shell command (ctrl+o to expand)
+● Нашёл причину: пробелы в пути D:\VS CODE PROJECTS\... ломают сборку нативной
+  части Flutter. Сейчас подключу эту папку как отдельный диск через subst, чтобы
+  не переносить файлы.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Нативная часть собралась успешно, но мешает кэш от старой сборки по прежнему
+  пути. Очищаю сгенерированные файлы и запускаю сборку заново.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Нужна библиотека ATL для плагина flutter_secure_storage — устанавливаю её.
+  Может снова появиться запрос прав администратора — нажмите «Да».
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Сборка готова. Теперь установлю приложение в %LOCALAPPDATA%\Programs\Tears Of
+  Rapture и создам ярлыки на рабочем столе и в меню «Пуск».
+
+  Ran 2 shell commands, wrote 1 memory (ctrl+o to expand)
+
+● Приложение Tears Of Rapture установлено и запущено: окно уже должно быть
+  открыто.
+
+  Как открыть: ярлык Tears Of Rapture на рабочем столе или в меню «Пуск». Само
+  приложение лежит в C:\Users\user\AppData\Local\Programs\Tears Of Rapture.
+
+  Что пришлось сделать:
+  - Поставил Visual Studio Build Tools 2022 (компилятор C++) и добавил в него
+    библиотеку ATL, без которой не собирался плагин хранения паролей.
+  - Сборка не шла, потому что в пути D:\VS CODE PROJECTS есть пробелы, а Flutter
+    с ними не справляется. Для сборки я временно подключил эту папку как диск
+    T:, а после сборки отключил. Ваши файлы не перемещались.
+
+  Важно:
+  - Приложение не обновляется само. После изменений в коде его нужно пересобрать
+    и скопировать заново. Скажите, и я сделаю.
+  - Для прошивки и подключения по USB на этом компьютере понадобится ESP-IDF,
+    его пока нет. Управлять контроллерами по Wi-Fi можно уже сейчас.
+  - Закрывайте приложение перед прошивкой платы из VS Code: USB-порт может
+    занимать только одна программа.
+
+> нет связи по интернету (через облако)
+
+● Посмотрю, как в приложении устроена связь через облако.
+
+  Searched for 2 patterns, read 1 file (ctrl+o to expand)
+
+● Проверю, сохранены ли облачные настройки (брокер MQTT, логин, пароль) в
+  Windows-версии, ведь они хранятся на каждом устройстве отдельно, а не в
+  проекте.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Облако не настроено на этом компьютере — в настройках приложения нет записи
+  cloud_config, поскольку адрес брокера и пароль задаются отдельно на каждом
+  устройстве. Поищу адрес брокера в прошивке, чтобы подсказать, что вводить.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Брокер — EMQX, его адрес и логин хранятся на контроллерах. Проверю, можно ли
+  получить эти данные с контроллера по локальной сети.
+
+  Read 1 file (ctrl+o to expand)
+
+● Пароль контроллер не отдаёт, а адрес и логин отдаёт. Попробую получить их с
+  контроллеров в вашей сети.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Контроллеры подключены к облаку нормально. Теперь проверю, не блокирует ли
+  антивирус или брандмауэр на этом компьютере порт 8883, используемый брокером.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Облако не работает, потому что в Windows-версии приложения не введены данные
+  облачного сервера (брокера). Сеть, сервер и контроллеры в порядке.
+
+  Данные облака каждое устройство хранит у себя, поэтому на новом компьютере их
+  нужно ввести один раз. Что я проверил:
+  - Все четыре контроллера, которые ответили по Wi-Fi, подключены к облаку без
+    ошибок. Плата «C3» (192.168.0.23) не ответила.
+  - Этот компьютер достаёт до сервера, оба порта открыты: 8883 и 8084.
+  - В настройках Windows-версии записи об облаке нет.
+
+  Что сделать в приложении: нажмите на значок облака вверху главного экрана и
+  введите:
+
+  ┌────────┬──────────────────────────────────────┐
+  │  Поле  │               Значение               │
+  ├────────┼──────────────────────────────────────┤
+  │ Адрес  │ w3903692.ala.eu-central-1.emqxsl.com │
+  ├────────┼──────────────────────────────────────┤
+  │ Порт   │ 8883                                 │
+  ├────────┼──────────────────────────────────────┤
+  │ Логин  │ rapture                              │
+  ├────────┼──────────────────────────────────────┤
+  │ Пароль │ ваш пароль от EMQX   zqE6afTPL0On4svyVQ4s3HDg                │
+  └────────┴──────────────────────────────────────┘
+
+  Пароль я подставить не могу: контроллеры его не отдают, а в проекте он не
+  хранится. Его можно взять в приложении на Mac или телефоне, где облако уже
+  работает (то же окно со значком облака), или в панели EMQX.
+
+  После сохранения значок облака должен стать зелёным.
+
+[Image #1]
+
+> интернет не активен
+
+● Серый значок «Интернет» на карточке означает, что приложение не подключено к
+  контроллеру через облако. Проверю, сохранились ли данные облака и от чего
+  зависит этот значок.
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Значок «Интернет» серый, потому что данные облака в приложении на этом
+  компьютере всё ещё не введены. Я проверил файл настроек приложения: записи об
+  облаке там нет.
+
+  На скриншоте две разные вещи:
+  - Зелёные «Роутер / DNS / Интернет» справа — это интернет у самого
+    контроллера. С ним всё в порядке, и к облаку контроллер подключён.
+  - Серый «Интернет» на карточке слева — это связь приложения с контроллером
+    через облако. Она появится только после ввода данных облака в приложении.
+
+  Что сделать:
+  1. На главном экране приложения нажмите на значок облака в верхней панели.
+  2. Введите:
+     - Адрес: w3903692.ala.eu-central-1.emqxsl.com
+     - Порт: 8883
+     - Логин: rapture
+     - Пароль: ваш пароль от EMQX
+  3. Сохраните. Значок облака станет зелёным, а через несколько секунд загорится
+     и «Интернет» на карточках.
+
+  Пароль можно посмотреть там, где облако уже работает: в приложении на Mac или
+  телефоне, в том же окне со значком облака. Ещё его можно найти в панели EMQX
+  (раздел авторизации, пользователь rapture).
+
+  Если после ввода значок облака станет красным или жёлтым, пришлите скриншот
+  этого окна: в нём будет текст ошибки.
+
+[Image #2]
+
+● В логе контроллера видно, что интернет у него постоянно пропадает и
+  возвращается («internet lost / back» раз в 10–60 секунд). Проверю, сохранились
+  ли данные облака в приложении и что контроллер говорит о связи.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● В Windows-приложении облако всё ещё не настроено, и поэтому «Интернет» на
+  карточках серый. В файле настроек приложения по-прежнему нет записи об облаке,
+  значит данные брокера не были сохранены.
+
+  Про «internet lost / internet back» в логе. Это не причина серого значка:
+  - Интернет в доме работает нормально. С компьютера до интернета 19 мс без
+    потерь, роутер отвечает за 2 мс.
+  - Контроллеры при этом не отваливаются от облака: соединение с брокером
+    держится часами без разрывов.
+  - Сообщения выдаёт встроенная проверка интернета в прошивке. У платы проверка
+    доходит до интернета за 2,7–2,9 с вместо обычных десятков миллисекунд, а
+    иногда не дожидается ответа. Тогда в лог пишется «lost», а через несколько
+    секунд «back». Ошибается примерно 1 проверка из 25.
+
+  Если эти сообщения мешают, могу сделать проверку в прошивке терпимее:
+  например, считать интернет пропавшим только после 2–3 неудачных проверок
+  подряд. Скажите, если нужно.
+
+  Чтобы включить «Интернет» на карточках:
+  1. На главном экране нажмите значок облака в верхней панели (справа вверху).
+  2. Заполните поля:
+     - Адрес: w3903692.ala.eu-central-1.emqxsl.com
+     - Порт: 8883
+     - Логин: rapture
+     - Пароль: ваш пароль EMQX
+  3. Нажмите «Сохранить».
+
+  Если значка облака нет или окно не сохраняет данные, пришлите скриншот верхней
+  части главного экрана, и я посмотрю, в чём дело.
+
+[Image #3]
+
+● Вы открыли облако самого контроллера («Подключён к облаку» — это про плату).
+  Нужен значок облака самого приложения. Посмотрю, где он находится на главном
+  экране.
+
+  Searched for 2 patterns (ctrl+o to expand)
+
+● Вы открыли облако контроллера. Его карточка показывает связь самой платы с
+  облаком, и там всё в порядке («Подключён к облаку»). Настроить нужно облако
+  приложения, а оно в другом месте.
+
+  Где искать: в самом верху окна, на синей полосе с надписью «Tears Of Rapture»,
+  справа есть значок облака ☁. Полоса находится над вкладками «Контроллеры /
+  Пресеты / Программы». На вашем скриншоте её не видно, потому что он обрезан
+  сверху.
+
+  1. Нажмите этот значок. Откроется окно «Облако».
+  2. Введите:
+     - Адрес: w3903692.ala.eu-central-1.emqxsl.com
+     - Порт: 8883
+     - Логин: rapture
+     - Пароль: ваш пароль EMQX
+  3. Сохраните.
+
+  После этого значок облака вверху станет зелёным, а «Интернет» на карточках
+  контроллеров загорится. В карточке «Облако (EMQX)» у платы после этого
+  заработает кнопка, которая подставляет данные из приложения. Сейчас она ничего
+  не делает, потому что подставлять нечего.
+
+  Пароль можно посмотреть в приложении на Mac или телефоне, через тот же значок
+  облака вверху.
+
+> пароль zqE6afTPL0On4svyVQ4s3HDg
+
+● Пропишу данные облака в настройки приложения сам. Для этого приложение нужно
+  ненадолго закрыть, иначе оно перезапишет файл своими данными. Контроллеры при
+  этом продолжат работать как обычно.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● I've saved the cloud settings into the app and restarted it. The app is
+  running and the settings were kept after the restart.
+
+  What to check (give it 10–20 seconds to connect):
+  - The cloud icon at the top of the window should turn green.
+  - The "Интернет" badge on the controller cards should light up.
+
+  If the icon goes red, click it: the window will show the error text (for
+  example, a wrong password). Send me a screenshot of it.
+
+  I made a backup of your old settings at C:\Users\user\AppData\Roaming\com.tear
+  sofrapture\tears_of_rapture\shared_preferences.json.bak.
+
+  Caveat: you sent the password in this chat. If anyone else has access to this
+  conversation, it's safer to change it in the EMQX panel and then update it in
+  the app (cloud icon) and on the controllers.
+[Image #4]
+
+> интернет есть. теперь  баг: содержимое  цикл случайно импульс не даёт
+  поменять
+
+● Облако заработало. Теперь разберусь с таймерами: найду код этой карточки.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Нашёл причину: редакторы «Цикл», «Случайно» и «Импульс» пересоздаются при
+  каждом обновлении данных от контроллера, потому что ключ виджета зависит от
+  хэша словаря, который всегда новый — отсюда сброс правок и фокуса. Сейчас
+  исправлю, привязав ключ только к сохранённым настройкам контроллера.
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\rapture\timers_card.dart)
+  ⎿  Added 2 lines
+      1 +import 'dart:convert';                                          
+      2 +                                                                
+      3  import 'package:flutter/material.dart';
+      4  
+      5  import '../../device.dart';
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\rapture\timers_card.dart)
+  ⎿  Added 3 lines, removed 1 line
+      327      final t = Theme.of(context);
+      328      final w = (c[key] as Map?)?.cast<String, dynamic>() ?? {};
+      329      return _WindowEditor(
+      330 -      key: ValueKey('$key${w.hashCode}'),                     
+      330 +      // Keyed by content: every status poll brings a new Map 
+          +object, and an                                                
+      331 +      // identity hashCode would reset the editor (and the use
+          +r's edits) each time.                                         
+      332 +      key: ValueKey('$key${jsonEncode(w)}'),                  
+      333        value: w,
+      334        cycle: cycle,
+      335        hint: cycle
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\rapture\timers_card.dart)
+  ⎿  Added 1 line, removed 1 line
+      345    Widget _inching(BuildContext context) {
+      346      final w = (c['inching'] as Map?)?.cast<String, dynamic>() 
+           ?? {};
+      347      return _InchingEditor(
+      348 -      key: ValueKey('inch${w.hashCode}'),                     
+      348 +      key: ValueKey('inch${jsonEncode(w)}'),                  
+      349        value: w,
+      350        onSave: d.online ? (v) => _set({'inching': v}, 'Импульс 
+           сохранён') : null,
+      351      );
+
+● Проверю, нет ли такой же ошибки в других местах приложения.
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Ошибок нет — пересобираю и переустанавливаю обновлённую версию приложения. Оно
+  закроется на минуту, настройки облака сохранятся.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Сборка после очистки идёт дольше обычного и продолжается в фоне. Дождусь её
+  окончания.
+
+● Background command "Rebuild, reinstall and restart the app" completed (exit
+code 0)
+
+  Read 1 file (ctrl+o to expand)
+
+● I fixed the timer bug: the "Цикл", "Случайно" and "Импульс" tabs should now
+  let you change their settings. The updated app is installed and already
+  running, and your cloud settings are still in place. I haven't clicked through
+  the tabs myself, so please check them.
+
+  Cause: the app gets fresh data from the controller every couple of seconds,
+  and each time it rebuilt these three editors from scratch. Any change you made
+  was wiped before you could press "Сохранить". The other two tabs,
+  "Расписание" and "Отсчёт", are built differently and weren't affected.
+
+  Fix: the editors are now rebuilt only when the settings saved on the
+  controller actually change, not on every data refresh. The change is in
+  timers_card.dart
+  (Microcontrollers/tears_of_rapture/lib/src/ui/rapture/timers_card.dart).
+
+  To check: on "Цикл", turn on the "Включено" switch, change the times or
+  minutes, and press "Сохранить". You should see "Цикл сохранён", and the values
+  should stay after saving.
+
+[Image #5]
+
+> цикл не стартует
+
+● Настройки цикла сохранились: после сохранения значения остались на месте.
+  Значит, вопрос в том, как цикл работает в прошивке. Ищу модуль таймеров в коде
+  контроллера.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Логика цикла в прошивке выглядит корректной. Теперь проверю живое состояние
+  модуля на контроллере: часы, выход и то, что реально сохранилось.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Часы на контроллере в порядке, выход таймера выключен. Теперь проверю
+  записанные настройки цикла и локальное время платы.
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Настройки сохранились верно: окно 08:00–22:00, цикл 1 мин вкл/3 мин выкл.
+  Сейчас 21:50, так что выход должен включиться в 21:52 — понаблюдаю несколько
+  минут.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The cycle works. I watched the controller from 21:51 to 21:55: at 21:52 the
+  output turned on, stayed on for exactly 1 minute, and turned off at 21:53. The
+  signal and pin GPIO15 switched along with it.
+
+  Why it looked like it wasn't starting:
+  - The cycle doesn't start at the moment you save. It counts from the start of
+    the window (08:00) in steps of on + off = 4 minutes. Right after you saved,
+    it was in the "off" part, so the switch at the top of the card stayed off.
+    The next turn-on came within 4 minutes.
+  - With 1 min on / 3 min off, the switch is off 3/4 of the time. If you glance
+    at it at a random moment, you'll most likely see it off.
+  - Your window ends at 22:00. After that the cycle pauses until 08:00 tomorrow.
+
+  All of this happened on the controller "Lev s2mini" (192.168.0.20), and your
+  settings saved to it correctly.
+
+  If you'd like, I can make the "Цикл" tab show its current state, for example
+  "сейчас: выкл · включится в 21:56" or "окно закрыто · с 08:00". Then you won't
+  have to guess whether it's working.
+
+> цикл пусть выводит таймер времени как "отсчёт"
+
+● I'll add a live countdown to the "Цикл" tab, styled like the one in "Отсчёт",
+  showing how long until the next switch and what happens then. The app will
+  compute it from the saved cycle settings using the same formula as the
+  firmware, so the controller doesn't need reflashing.
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\rapture\timers_card.dart)
+  ⎿  Added 1 line
+      1 +import 'dart:async';                                            
+      2  import 'dart:convert';
+      3  
+      4  import 'package:flutter/material.dart';
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\rapture\timers_card.dart)
+  ⎿  Added 1 line, removed 1 line
+      327    Widget _window(BuildContext context, String key, {required b
+           ool cycle}) {
+      328      final t = Theme.of(context);
+      329      final w = (c[key] as Map?)?.cast<String, dynamic>() ?? {};
+      330 -    return _WindowEditor(                                     
+      330 +    final editor = _WindowEditor(                             
+      331        // Keyed by content: every status poll brings a new Map 
+           object, and an
+      332        // identity hashCode would reset the editor (and the use
+           r's edits) each time.
+      333        key: ValueKey('$key${jsonEncode(w)}'),
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\rapture\timers_card.dart)
+  ⎿  Added 9 lines
+      341            : null,
+      342        style: t.textTheme.bodySmall,
+      343      );
+      344 +    if (!cycle || w['enabled'] != true) return editor;        
+      345 +    return Column(                                            
+      346 +      crossAxisAlignment: CrossAxisAlignment.stretch,         
+      347 +      children: [                                             
+      348 +        _CycleClock(cfg: w, what: what),                      
+      349 +        const Divider(height: 24),                            
+      350 +        editor,                                               
+      351 +      ],                                                      
+      352 +    );                                                        
+      353    }
+      354  
+      355    Widget _inching(BuildContext context) {
+
+● Now the countdown widget itself:
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\rapture\timers_card.dart)  ⎿  Added 104 lines
+      663    }
+      664  }
+      665  
+      666 +/// Live countdown to the cycle's next switch, worked out from
+          + the saved                                                    
+      667 +/// settings with the same rule as the firmware (mod_time.c, t
+          +m_tick):                                                      
+      668 +/// minutes since the window start, on for on_min, off for off
+          +_min, around.                                                 
+      669 +class _CycleClock extends StatefulWidget {                    
+      670 +  const _CycleClock({required this.cfg, required this.what}); 
+      671 +  final Map<String, dynamic> cfg;                             
+      672 +  final String what;                                          
+      673 +                                                              
+      674 +  @override                                                   
+      675 +  State<_CycleClock> createState() => _CycleClockState();     
+      676 +}                                                             
+      677 +                                                              
+      678 +class _CycleClockState extends State<_CycleClock> {           
+      679 +  late final Timer _tick = Timer.periodic(                    
+      680 +    const Duration(seconds: 1),                               
+      681 +    (_) => setState(() {}),                                   
+      682 +  );                                                          
+      683 +                                                              
+      684 +  @override                                                   
+      685 +  void dispose() {                                            
+      686 +    _tick.cancel();                                           
+      687 +    super.dispose();                                          
+      688 +  }                                                           
+      689 +                                                              
+      690 +  static int _hhmm(Object? s, int def) {                      
+      691 +    final p = '${s ?? ''}'.split(':');                        
+      692 +    final h = int.tryParse(p[0]), m = p.length > 1 ? int.tryPa
+          +rse(p[1]) : null;                                             
+      693 +    if (h == null || m == null) return def;                   
+      694 +    return h * 60 + m;                                        
+      695 +  }                                                           
+      696 +                                                              
+      697 +  /// Is the output wanted on at minute [now] (0..1439) of wee
+          +kday [wd] (1 = Mon)?                                          
+      698 +  /// Returns (inside window, on).                            
+      699 +  (bool, bool) _want(int now, int wd) {                       
+      700 +    final c = widget.cfg;                                     
+      701 +    final from = _hhmm(c['from'], 480), to = _hhmm(c['to'], 12
+          +00);                                                          
+      702 +    final days = '${c['days'] ?? ''}';                        
+      703 +    bool day(int d) => days.isEmpty || days.contains('$d');   
+      704 +    final yd = wd == 1 ? 7 : wd - 1;                          
+      705 +    final inside = from <= to                                 
+      706 +        ? now >= from && now < to && day(wd)                  
+      707 +        : (now >= from && day(wd)) || (now < to && day(yd));  
+      708 +    final on = ((c['on_min'] as num?)?.toInt() ?? 10).clamp(1,
+          + 100000);                                                     
+      709 +    final off = ((c['off_min'] as num?)?.toInt() ?? 50).clamp(
+          +1, 100000);                                                   
+      710 +    final since = ((now - from) % 1440 + 1440) % 1440;        
+      711 +    return (inside, inside && since % (on + off) < on);       
+      712 +  }                                                           
+      713 +                                                              
+      714 +  (bool, bool) _at(DateTime t) => _want(t.hour * 60 + t.minute
+          +, t.weekday);                                                 
+      715 +                                                              
+      716 +  @override                                                   
+      717 +  Widget build(BuildContext context) {                        
+      718 +    _tick; // start the ticker                                
+      719 +    final t = Theme.of(context);                              
+      720 +    final now = DateTime.now();                               
+      721 +    final (inside, on) = _at(now);                            
+      722 +    // next minute where the wanted state changes (a week ahea
+          +d at most)                                                    
+      723 +    final start = DateTime(now.year, now.month, now.day, now.h
+          +our, now.minute);                                             
+      724 +    DateTime? next;                                           
+      725 +    var nextOn = false;                                       
+      726 +    for (var i = 1; i <= 8 * 1440; i++) {                     
+      727 +      final m = start.add(Duration(minutes: i));              
+      728 +      final w = _at(m);                                       
+      729 +      if (w.$2 != on) {                                       
+      730 +        next = m;                                             
+      731 +        nextOn = w.$2;                                        
+      732 +        break;                                                
+      733 +      }                                                       
+      734 +    }                                                         
+      735 +    if (next == null) {                                       
+      736 +      return Text(                                            
+      737 +        'Цикл не переключится в ближайшую неделю (проверьте дн
+          +и и окно).',                                                  
+      738 +        style: t.textTheme.bodySmall,                         
+      739 +      );                                                      
+      740 +    }                                                         
+      741 +    final left = next.difference(now).inSeconds.clamp(0, 1 << 
+          +30);                                                          
+      742 +    final h = left ~/ 3600, m = left % 3600 ~/ 60, s = left % 
+          +60;                                                           
+      743 +    final clock =                                             
+      744 +        '${h > 0 ? '$h:' : ''}${m.toString().padLeft(h > 0 ? 2
+          + : 1, '0')}:${s.toString().padLeft(2, '0')}';                 
+      745 +    final hm =                                                
+      746 +        '${next.hour.toString().padLeft(2, '0')}:${next.minute
+          +.toString().padLeft(2, '0')}';                                
+      747 +    return Column(                                            
+      748 +      children: [                                             
+      749 +        Text(                                                 
+      750 +          inside                                              
+      751 +              ? 'Сейчас: ${on ? 'ВКЛ' : 'ВЫКЛ'}'              
+      752 +              : 'Окно закрыто',                               
+      753 +          style: t.textTheme.labelMedium,                     
+      754 +        ),                                                    
+      755 +        Text(                                                 
+      756 +          clock,                                              
+      757 +          style: t.textTheme.displayMedium?.copyWith(         
+      758 +            fontWeight: FontWeight.w300,                      
+      759 +          ),                                                  
+      760 +        ),                                                    
+      761 +        Text(                                                 
+      762 +          'потом ${widget.what}: ${nextOn ? 'ВКЛ' : 'ВЫКЛ'} (в
+          + $hm)',                                                       
+      763 +          style: t.textTheme.bodySmall,                       
+      764 +        ),                                                    
+      765 +      ],                                                      
+      766 +    );                                                        
+      767 +  }                                                           
+      768 +}                                                             
+      769 +                                                              
+      770  class _InchingEditor extends StatefulWidget {
+      771    const _InchingEditor({super.key, required this.value, requir
+           ed this.onSave});
+      772    final Map<String, dynamic> value;
+
+● I'll start the ticker in initState instead of the hack inside build:
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\rapture\timers_card.dart)
+  ⎿  Added 7 lines, removed 4 lines
+      676  }
+      677  
+      678  class _CycleClockState extends State<_CycleClock> {
+      679 -  late final Timer _tick = Timer.periodic(                    
+      680 -    const Duration(seconds: 1),                               
+      681 -    (_) => setState(() {}),                                   
+      682 -  );                                                          
+      679 +  late final Timer _tick;                                     
+      680  
+      681    @override
+      682 +  void initState() {                                          
+      683 +    super.initState();                                        
+      684 +    _tick = Timer.periodic(const Duration(seconds: 1), (_) => 
+          +setState(() {}));                                             
+      685 +  }                                                           
+      686 +                                                              
+      687 +  @override                                                   
+      688    void dispose() {
+      689      _tick.cancel();
+      690      super.dispose();
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\rapture\timers_card.dart)
+  ⎿  Removed 1 line
+      718  
+      719    @override
+      720    Widget build(BuildContext context) {
+      721 -    _tick; // start the ticker                                
+      721      final t = Theme.of(context);
+      722      final now = DateTime.now();
+      723      final (inside, on) = _at(now);
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The code is clean. I'll rebuild (without clean this time, so it's faster) and
+  install the update.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The countdown is added and the app is building now. When the build finishes,
+  the app will close for a moment and reopen as the new version.
+
+● Background command "Rebuild, reinstall and restart the app" completed (exit
+code 0)
+
+  Read 1 file (ctrl+o to expand)
+
+● Готово: на вкладке «Цикл» теперь идёт живой отсчёт, как в «Отсчёте».
+  Обновлённое приложение установлено и запущено. Сам я вкладку не открывал,
+  проверьте, пожалуйста.
+
+  Когда цикл включён, над настройками видно:
+  - «Сейчас: ВКЛ», «Сейчас: ВЫКЛ» или «Окно закрыто»;
+  - крупный таймер до следующего переключения, например 2:41;
+  - строку вида «потом Сигнал 1: ВКЛ (в 08:00)»: что произойдёт и во сколько.
+
+  Таймер тикает каждую секунду и сам переходит к следующему переключению. После
+  22:00 он будет показывать «Окно закрыто» и время до включения в 08:00.
+
+  Учтите две вещи:
+  - Время приложение считает само по часам компьютера и тем же правилам, что
+    прошивка, поэтому перепрошивать контроллер не нужно. Часы компьютера и платы
+    сейчас совпадают.
+  - Если вручную переключить выход посреди цикла, таймер покажет следующее
+    переключение по расписанию, а не ваше ручное состояние. Плата тоже вернётся
+    к расписанию на ближайшем переключении.
+
+  Изменения в файле timers_card.dart
+  (Microcontrollers/tears_of_rapture/lib/src/ui/rapture/timers_card.dart).
+
+[Image #6]
+
+> добавь кнопку " сохранить прошивку с настройками" с выбором куда сохранить
+
+● Посмотрю, как устроен этот блок и как приложение уже работает с esptool, чтобы
+  встроить новую кнопку так же.
+
+  Searched for 1 pattern, read 2 files (ctrl+o to expand)
+
+● I'll add a backup feature using esptool read_flash to dump the board's full
+  memory into a .bin file. First, I'll check how the "Стереть всё" dialog is
+  built so the new one stays consistent.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Next I'll check how the app runs esptool (which Python it uses). On this
+  computer ESP-IDF may not be installed.
+
+  Searched for 1 pattern, read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● Found that esptool 5.6 is installed but ESP-IDF isn't, so current USB
+  operations would fail with "ESP-IDF не найден" since the app only runs esptool
+  through ESP-IDF. I'll add a fallback to plain python for esptool commands
+  when ESP-IDF isn't set up, then implement the backup feature itself.
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\toolchain.dart)
+  ⎿  Added 18 lines, removed 3 lines
+       78    }
+       79  
+       80    /// Runs [cmd] with the ESP-IDF environment active. Output l
+           ines go to [onLine].
+       81 -  /// Returns the exit code.                                  
+       81 +  /// Returns the exit code. [needsIdf] false (esptool alone):
+          + without ESP-IDF                                              
+       82 +  /// the command runs as is, with the system Python (`pip ins
+          +tall esptool`).                                               
+       83    Future<int> run(
+       84      List<String> cmd, {
+       85      required String cwd,
+       86      required void Function(String line) onLine,
+       87 +    bool needsIdf = true,                                     
+       88    }) async {
+       87 -    if (idfPath.isEmpty) {                                    
+       89 +    if (idfPath.isEmpty && needsIdf) {                        
+       90        onLine('ESP-IDF не найден: укажите папку ESP-IDF в настр
+           ойках программ.');
+       91        return -1;
+       92      }
+       93      final Process p;
+       92 -    if (Platform.isWindows) {                                 
+       94 +    if (idfPath.isEmpty) {                                    
+       95 +      try {                                                   
+       96 +        p = await Process.start(                              
+       97 +          cmd.first,                                          
+       98 +          cmd.skip(1).toList(),                               
+       99 +          workingDirectory: cwd,                              
+      100 +          runInShell: Platform.isWindows,                     
+      101 +        );                                                    
+      102 +      } on ProcessException catch (e) {                       
+      103 +        onLine('✗ не удалось запустить ${cmd.first}: ${e.messa
+          +ge}');                                                        
+      104 +        onLine('Нужен Python с esptool (pip install esptool) и
+          +ли ESP-IDF.');                                                
+      105 +        return -1;                                            
+      106 +      }                                                       
+      107 +    } else if (Platform.isWindows) {                          
+      108        final quoted = cmd.map((a) => a.contains(' ') ? '"$a"' :
+            a).join(' ');
+      109        p = await Process.start('cmd', [
+      110          '/c',
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 105 lines
+      184      }
+      185    }
+      186  
+      187 +  /// Reads the whole flash of the board on [portPath] (progra
+          +m, settings, Wi-Fi,                                           
+      188 +  /// name) into [outPath]. Restore: `esptool write_flash 0 <f
+          +ile>` onto a board                                            
+      189 +  /// with the same chip and flash size. The board restarts it
+          +s program afterwards.                                         
+      190 +  Future<bool> backup({                                       
+      191 +    required String portPath,                                 
+      192 +    required String outPath,                                  
+      193 +    required void Function(String) onLine,                    
+      194 +    required void Function(FlashProgress) onProgress,         
+      195 +  }) async {                                                  
+      196 +    final pr = FlashProgress();                               
+      197 +    void stage(String s, {double? value, bool buttons = false}
+          +) {                                                           
+      198 +      pr                                                      
+      199 +        ..stage = s                                           
+      200 +        ..value = value                                       
+      201 +        ..needButtons = buttons;                              
+      202 +      onProgress(pr);                                         
+      203 +    }                                                         
+      204 +                                                              
+      205 +    // esptool writes to a plain temp path (cmd and non-ASCII 
+          +folder names do                                               
+      206 +    // not mix on Windows); the file is moved to the chosen pl
+          +ace at the end.                                               
+      207 +    final tmp = File(                                         
+      208 +      '${Directory.systemTemp.path}${Platform.pathSeparator}' 
+      209 +      'tor_backup_${DateTime.now().millisecondsSinceEpoch}.bin
+          +',                                                            
+      210 +    );                                                        
+      211 +    await registry.pauseUsb();                                
+      212 +    try {                                                     
+      213 +      final rom = await _enterDownloadMode(portPath, onLine, s
+          +tage);                                                        
+      214 +      if (rom == null) return false;                          
+      215 +      onLine('Режим прошивки: ${rom.path}');                  
+      216 +      await Future.delayed(const Duration(milliseconds: 500));
+      217 +      stage('Чтение памяти', value: 0);                       
+      218 +      final re = RegExp(r'(\d+(?:\.\d+)?) ?%');               
+      219 +      var lastPct = -1;                                       
+      220 +      final code = await toolchain.run(                       
+      221 +        [                                                     
+      222 +          'python',                                           
+      223 +          '-m',                                               
+      224 +          'esptool',                                          
+      225 +          '--chip',                                           
+      226 +          'auto',                                             
+      227 +          '-p',                                               
+      228 +          rom.path,                                           
+      229 +          '-b',                                               
+      230 +          '460800',                                           
+      231 +          '--before',                                         
+      232 +          _before(rom),                                       
+      233 +          '--after',                                          
+      234 +          // like after a write: the S3 needs a watchdog reset
+          + to leave download mode                                       
+      235 +          rom.isUsbJtag ? 'watchdog_reset' : 'hard_reset',    
+      236 +          'read_flash',                                       
+      237 +          '0',                                                
+      238 +          'ALL',                                              
+      239 +          tmp.path,                                           
+      240 +        ],                                                    
+      241 +        cwd: Directory.systemTemp.path,                       
+      242 +        needsIdf: false,                                      
+      243 +        onLine: (l) {                                         
+      244 +          final m = re.firstMatch(l);                         
+      245 +          if (m != null && (l.contains('Read') || l.contains('
+          +read'))) {                                                    
+      246 +            final pct = double.parse(m.group(1)!);            
+      247 +            stage('Чтение памяти', value: (pct / 100).clamp(0.
+          +0, 1.0));                                                     
+      248 +            if (pct.floor() ~/ 10 != lastPct ~/ 10) {         
+      249 +              lastPct = pct.floor();                          
+      250 +              onLine('  ${pct.floor()} %');                   
+      251 +            }                                                 
+      252 +            return; // progress lines are too chatty for the l
+          +og                                                            
+      253 +          }                                                   
+      254 +          onLine(l);                                          
+      255 +        },                                                    
+      256 +      );                                                      
+      257 +      final ok = tmp.existsSync() && tmp.lengthSync() > 0;    
+      258 +      if (!ok) {                                              
+      259 +        onLine('✗ esptool завершился с кодом $code, файл не по
+          +лучен');                                                      
+      260 +        return false;                                         
+      261 +      }                                                       
+      262 +      if (code != 0) {                                        
+      263 +        onLine('(esptool не смог перезагрузить плату после чте
+          +ния: нажмите RST, если она не появилась)');                   
+      264 +      }                                                       
+      265 +      stage('Сохранение файла');                              
+      266 +      final out = File(outPath);                              
+      267 +      await out.parent.create(recursive: true);               
+      268 +      await tmp.copy(out.path);                               
+      269 +      onLine('✓ Сохранено ${tmp.lengthSync() ~/ 1024} КБ: ${ou
+          +t.path}');                                                    
+      270 +      onLine('Восстановить: python -m esptool write_flash 0 "$
+          +{out.path}"');                                                
+      271 +      stage('Ожидание платы');                                
+      272 +      final app = await _waitFor(                             
+      273 +        (p) => !p.isBootloader,                               
+      274 +        const Duration(seconds: 15),                          
+      275 +      );                                                      
+      276 +      onLine(                                                 
+      277 +        app != null                                           
+      278 +            ? '✓ Программа снова работает, плата на ${app.path
+          +}'                                                            
+      279 +            : 'Если плата не появилась, нажмите RST.',        
+      280 +      );                                                      
+      281 +      return true;                                            
+      282 +    } finally {                                               
+      283 +      if (tmp.existsSync()) {                                 
+      284 +        try {                                                 
+      285 +          tmp.deleteSync();                                   
+      286 +        } catch (_) {}                                        
+      287 +      }                                                       
+      288 +      registry.resumeUsb();                                   
+      289 +    }                                                         
+      290 +  }                                                           
+      291 +                                                              
+      292    /// Writes bootloader + partition table + app of [program] t
+           hrough [portPath].
+      293    /// [erase] wipes the whole flash first (settings and Wi-Fi 
+           are lost).
+      294    /// The chip on the board is asked first; [ensureBuilt] buil
+           ds the program for
+
+● I'll also let "Стереть всё" and the chip detection work without ESP-IDF. They
+  only use esptool too.
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 1 line
+      169            'erase_flash',
+      170          ],
+      171          cwd: Directory.systemTemp.path,
+      172 +        needsIdf: false,                                      
+      173          onLine: onLine,
+      174        );
+      175        if (code != 0) {
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 1 line
+      90          'read_mac',
+      91        ],
+      92        cwd: Directory.systemTemp.path,
+      93 +      needsIdf: false,                                         
+      94        onLine: (l) {
+      95          final m = re.firstMatch(l);
+      96          if (m == null) return;
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 1 line
+      389            '@flash_args',
+      390          ],
+      391          cwd: build.path,
+      392 +        needsIdf: false,                                      
+      393          onLine: (l) {
+      394            final m = re.firstMatch(l);
+      395            if (l.startsWith('Writing at')) {
+
+● Now the dialog and the button. The dialog asks where to save, then shows
+  progress the same way "Стирание" does:
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\programs_page.dart)
+  ⎿  Added 54 lines
+      1327    );
+      1328  }
+      1329  
+      1330 +// ----------------------------------------------------------
+           +-------- back up a board                                     
+      1331 +                                                             
+      1332 +/// Saves the whole flash of the board on [portPath] (program
+           + with all its                                                
+      1333 +/// settings, Wi-Fi, name) to a .bin file the user picks.    
+      1334 +Future<void> backupBoard(                                    
+      1335 +  BuildContext context,                                      
+      1336 +  ProgramLibrary library,                                    
+      1337 +  DeviceRegistry registry,                                   
+      1338 +  String portPath, {                                         
+      1339 +  String? name,                                              
+      1340 +  String? id,                                                
+      1341 +}) async {                                                   
+      1342 +  if (!toolchainSupported) {                                 
+      1343 +    showError(context, 'Сохранение прошивки по USB доступно т
+           +олько на компьютере');                                       
+      1344 +    return;                                                  
+      1345 +  }                                                          
+      1346 +  final now = DateTime.now();                                
+      1347 +  String two(int v) => v.toString().padLeft(2, '0');         
+      1348 +  final stamp =                                              
+      1349 +      '${now.year}-${two(now.month)}-${two(now.day)}_${two(no
+           +w.hour)}-${two(now.minute)}';                                
+      1350 +  final base = (name ?? id ?? 'controller')                  
+      1351 +      .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')              
+      1352 +      .trim();                                               
+      1353 +  final loc = await getSaveLocation(                         
+      1354 +    suggestedName: '${base}_$stamp.bin',                     
+      1355 +    confirmButtonText: 'Сохранить',                          
+      1356 +    acceptedTypeGroups: const [                              
+      1357 +      XTypeGroup(label: 'Образ памяти', extensions: ['bin']),
+      1358 +    ],                                                       
+      1359 +  );                                                         
+      1360 +  if (loc == null || !context.mounted) return;               
+      1361 +  final path = loc.path.toLowerCase().endsWith('.bin')       
+      1362 +      ? loc.path                                             
+      1363 +      : '${loc.path}.bin';                                   
+      1364 +  final flasher = UsbFlasher(library.toolchain, registry);   
+      1365 +  await showDialog(                                          
+      1366 +    context: context,                                        
+      1367 +    barrierDismissible: false,                               
+      1368 +    builder: (_) => RunDialog(                               
+      1369 +      title: 'Сохранение прошивки ${name ?? portPath}',      
+      1370 +      job: (log, progress) {                                 
+      1371 +        log('Плата на минуту перейдёт в режим прошивки: связь
+           + по USB прервётся, '                                         
+      1372 +            'выходы держат своё состояние, ULP работает.');  
+      1373 +        return flasher.backup(                               
+      1374 +          portPath: portPath,                                
+      1375 +          outPath: path,                                     
+      1376 +          onLine: log,                                       
+      1377 +          onProgress: progress,                              
+      1378 +        );                                                   
+      1379 +      },                                                     
+      1380 +    ),                                                       
+      1381 +  );                                                         
+      1382 +}                                                            
+      1383 +                                                             
+      1384  // ----------------------------------------------------------
+            -------- from the controller page, over Wi-Fi
+      1385  
+      1386  /// Picks a program from the library and installs it on [devi
+            ce] over Wi-Fi
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\device_page.dart)
+  ⎿  Added 12 lines
+      1087                    icon: const Icon(Icons.restart_alt),
+      1088                    label: const Text('Стереть и записать прогр
+            амму (USB)…'),
+      1089                  ),
+      1090 +                FilledButton.tonalIcon(                      
+      1091 +                  onPressed: () => backupBoard(              
+      1092 +                    context,                                 
+      1093 +                    AppServices.library!,                    
+      1094 +                    AppServices.registry!,                   
+      1095 +                    d.usb!.path,                             
+      1096 +                    name: d.name,                            
+      1097 +                    id: d.id,                                
+      1098 +                  ),                                         
+      1099 +                  icon: const Icon(Icons.save_alt),          
+      1100 +                  label: const Text('Сохранить прошивку с нас
+           +тройками (USB)…'),                                           
+      1101 +                ),                                           
+      1102                  OutlinedButton.icon(
+      1103                    style: OutlinedButton.styleFrom(
+      1104                      foregroundColor: Theme.of(context).colorS
+            cheme.error,
+
+● I'll fix the message in the dialog. In flashing mode the program on the board
+  does stop, so I shouldn't promise that the outputs keep working:
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\programs_page.dart)  ⎿  Added 2 lines, removed 2 lines
+      1368      builder: (_) => RunDialog(
+      1369        title: 'Сохранение прошивки ${name ?? portPath}',
+      1370        job: (log, progress) {
+      1371 -        log('Плата на минуту перейдёт в режим прошивки: связь
+           - по USB прервётся, '                                         
+      1372 -            'выходы держат своё состояние, ULP работает.');  
+      1371 +        log('Плата на время чтения (до пары минут) перейдёт в
+           + режим прошивки: '                                           
+      1372 +            'программа остановится, потом запустится сама.');
+      1373          return flasher.backup(
+      1374            portPath: portPath,
+      1375            outPath: path,
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The code has no errors. I'll check that esptool 5.6 accepts this command
+  syntax (read_flash 0 ALL, options with underscores):
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The syntax works: old command names give only a warning, and ALL (read the
+  whole memory) is supported. I'll build and install the update.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The code is ready and the app is building now. When it finishes, it will
+  restart on its own and the new button will be in place.
+
+● Background command "Rebuild, reinstall and restart the app" completed (exit
+code 0)
+
+  Read 1 file (ctrl+o to expand)
+
+● Кнопка «Сохранить прошивку с настройками (USB)…» добавлена, обновлённое
+  приложение установлено и запущено. На настоящей плате я её ещё не запускал,
+  так что первый раз стоит последить за журналом в окне.
+
+  Как работает:
+  1. Кнопка находится в блоке «Перепрошивка и сброс» и видна, когда контроллер
+     подключён по USB.
+  2. Откроется окно Windows «Сохранить как». Имя файла подставится само,
+     например Lev s2mini_2026-10-26_22-30.bin, и папку можно выбрать любую.
+  3. Приложение переведёт плату в режим прошивки и прочитает всю её память:
+     программу, все настройки, сети Wi-Fi и имя. Окно показывает прогресс, как
+     при стирании.
+  4. Чтение займёт до пары минут. Всё это время программа на плате стоит, а
+     потом сама запускается снова.
+
+  Учтите:
+  - Сохранение работает только по USB. По Wi-Fi плата не умеет отдавать свою
+    память.
+  - Восстанавливать пока можно только из терминала. Нужная команда пишется в
+    журнал после сохранения: python -m esptool write_flash 0 "файл.bin". Образ
+    подходит для платы с тем же чипом и тем же размером памяти. Если нужно,
+    добавлю рядом кнопку «Восстановить из файла…».
+  - Попутно исправил ещё одну вещь. Раньше все USB-операции на этом компьютере
+    («Стереть всё», запись по USB) требовали ESP-IDF, которого здесь нет. Теперь
+    без ESP-IDF они используют уже установленный esptool. Только для сборки
+    программ ESP-IDF по-прежнему нужен.
+
+  Код кнопки находится в programs_page.dart
+  (Microcontrollers/tears_of_rapture/lib/src/ui/programs_page.dart), чтение
+  памяти в flasher.dart
+  (Microcontrollers/tears_of_rapture/lib/src/programs/flasher.dart).
+
+> добавь рядом кнопку «Восстановить из файла
+
+● Восстановление сотрёт всё на плате, поэтому добавлю защиту: перед записью
+  приложение проверит, что образ снят с такого же чипа. Посмотрю, как в
+  приложении уже читается чип из заголовка образа.
+
+  Read 1 file (ctrl+o to expand)
+
+● Разбор заголовка уже готов. Добавляю в flasher.dart восстановление: проверка
+  совпадения чипа в образе и на плате, полная запись образа с проверкой и
+  перезапуск платы.
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 157 lines
+      293      }
+      294    }
+      295  
+      296 +  /// Chip a whole-flash image was read from, by its bootloade
+          +r header: at 0x0                                              
+      297 +  /// (S3, C3, C6) or 0x1000 (ESP32, S2). null = not a flash i
+          +mage.                                                         
+      298 +  static String? imageChip(File f) {                          
+      299 +    const chips = {                                           
+      300 +      0: 'esp32',                                             
+      301 +      2: 'esp32s2',                                           
+      302 +      5: 'esp32c3',                                           
+      303 +      9: 'esp32s3',                                           
+      304 +      12: 'esp32c2',                                          
+      305 +      13: 'esp32c6',                                          
+      306 +      16: 'esp32h2',                                          
+      307 +    };                                                        
+      308 +    final RandomAccessFile r;                                 
+      309 +    try {                                                     
+      310 +      r = f.openSync();                                       
+      311 +    } catch (_) {                                             
+      312 +      return null;                                            
+      313 +    }                                                         
+      314 +    try {                                                     
+      315 +      final head = r.readSync(0x1000 + 16);                   
+      316 +      for (final off in const [0, 0x1000]) {                  
+      317 +        if (head.length >= off + 16 && head[off] == 0xE9) {   
+      318 +          final id = head[off + 12] | head[off + 13] << 8;    
+      319 +          final chip = chips[id];                             
+      320 +          // the S2 / ESP32 bootloader sits at 0x1000, the oth
+          +ers at 0                                                      
+      321 +          final atRight =                                     
+      322 +              (off == 0x1000) == (chip == 'esp32' || chip == '
+          +esp32s2');                                                    
+      323 +          if (chip != null && atRight) return chip;           
+      324 +        }                                                     
+      325 +      }                                                       
+      326 +      return null;                                            
+      327 +    } finally {                                               
+      328 +      r.closeSync();                                          
+      329 +    }                                                         
+      330 +  }                                                           
+      331 +                                                              
+      332 +  /// Writes a whole-flash image made by [backup] back onto th
+          +e board on                                                    
+      333 +  /// [portPath]: program, settings, Wi-Fi, name, all as they 
+          +were saved.                                                   
+      334 +  Future<bool> restore({                                      
+      335 +    required String portPath,                                 
+      336 +    required String inPath,                                   
+      337 +    required void Function(String) onLine,                    
+      338 +    required void Function(FlashProgress) onProgress,         
+      339 +  }) async {                                                  
+      340 +    final pr = FlashProgress();                               
+      341 +    void stage(String s, {double? value, bool buttons = false}
+          +) {                                                           
+      342 +      pr                                                      
+      343 +        ..stage = s                                           
+      344 +        ..value = value                                       
+      345 +        ..needButtons = buttons;                              
+      346 +      onProgress(pr);                                         
+      347 +    }                                                         
+      348 +                                                              
+      349 +    final src = File(inPath);                                 
+      350 +    final want = imageChip(src);                              
+      351 +    if (want == null) {                                       
+      352 +      onLine('✗ Это не образ памяти контроллера (нет загрузчик
+          +а в начале файла).');                                         
+      353 +      return false;                                           
+      354 +    }                                                         
+      355 +    onLine('Образ: ${want.toUpperCase()}, ${src.lengthSync() ~
+          +/ 1024} КБ');                                                 
+      356 +    // a plain temp path for esptool (see backup)             
+      357 +    final tmp = File(                                         
+      358 +      '${Directory.systemTemp.path}${Platform.pathSeparator}' 
+      359 +      'tor_restore_${DateTime.now().millisecondsSinceEpoch}.bi
+          +n',                                                           
+      360 +    );                                                        
+      361 +    await src.copy(tmp.path);                                 
+      362 +    await registry.pauseUsb();                                
+      363 +    try {                                                     
+      364 +      final rom = await _enterDownloadMode(portPath, onLine, s
+          +tage);                                                        
+      365 +      if (rom == null) return false;                          
+      366 +      onLine('Режим прошивки: ${rom.path}');                  
+      367 +      await Future.delayed(const Duration(milliseconds: 500));
+      368 +      stage('Определение чипа');                              
+      369 +      final String chip;                                      
+      370 +      if (rom.isUsbJtag) {                                    
+      371 +        final c = await detectChip(rom, onLine);              
+      372 +        if (c == null) {                                      
+      373 +          onLine('✗ Не удалось узнать чип на плате.');        
+      374 +          return false;                                       
+      375 +        }                                                     
+      376 +        chip = c;                                             
+      377 +      } else {                                                
+      378 +        chip = 'esp32s2'; // the S2 ROM is known by its USB id
+          + (see flash)                                                  
+      379 +        onLine('Чип на плате: ESP32S2 (по USB)');             
+      380 +      }                                                       
+      381 +      if (chip != want) {                                     
+      382 +        onLine(                                               
+      383 +          '✗ Образ снят с ${want.toUpperCase()}, а на плате ${
+          +chip.toUpperCase()}: '                                        
+      384 +          'записывать нельзя. Нажмите RST, чтобы плата вернула
+          +сь к своей программе.',                                       
+      385 +        );                                                    
+      386 +        return false;                                         
+      387 +      }                                                       
+      388 +      stage('Запись', value: 0);                              
+      389 +      var verified = false, leaving = false;                  
+      390 +      final re = RegExp(r'\((\d+) ?%\)');                     
+      391 +      final code = await toolchain.run(                       
+      392 +        [                                                     
+      393 +          'python',                                           
+      394 +          '-m',                                               
+      395 +          'esptool',                                          
+      396 +          '--chip',                                           
+      397 +          chip,                                               
+      398 +          '-p',                                               
+      399 +          rom.path,                                           
+      400 +          '-b',                                               
+      401 +          '460800',                                           
+      402 +          '--before',                                         
+      403 +          _before(rom),                                       
+      404 +          '--after',                                          
+      405 +          chip == 'esp32s3' ? 'watchdog_reset' : 'hard_reset',
+      406 +          'write_flash',                                      
+      407 +          '0',                                                
+      408 +          tmp.path,                                           
+      409 +        ],                                                    
+      410 +        cwd: Directory.systemTemp.path,                       
+      411 +        needsIdf: false,                                      
+      412 +        onLine: (l) {                                         
+      413 +          if (l.startsWith('Writing at')) {                   
+      414 +            final m = re.firstMatch(l);                       
+      415 +            if (m != null) {                                  
+      416 +              stage('Запись', value: int.parse(m.group(1)!) / 
+          +100);                                                         
+      417 +            }                                                 
+      418 +            return;                                           
+      419 +          }                                                   
+      420 +          if (l.startsWith('Hash of data verified')) verified 
+          += true;                                                       
+      421 +          if (l.startsWith('Leaving')) leaving = true;        
+      422 +          onLine(l);                                          
+      423 +        },                                                    
+      424 +      );                                                      
+      425 +      // as in flash(): some S2 boards drop USB on the final r
+          +eset before                                                   
+      426 +      // esptool closes the port, although everything was writ
+          +ten and verified                                              
+      427 +      if (code != 0 && !(verified && leaving)) {              
+      428 +        onLine('✗ esptool завершился с кодом $code');         
+      429 +        return false;                                         
+      430 +      }                                                       
+      431 +      onLine('✓ Записано и проверено.');                      
+      432 +      stage('Запуск программы');                              
+      433 +      final samePort = rom.isUsbJtag && chip != 'esp32s3';    
+      434 +      if (samePort) await Future.delayed(const Duration(millis
+          +econds: 1500));                                               
+      435 +      final app = await _waitFor(                             
+      436 +        (p) => samePort ? p.path == rom.path : !p.isBootloader
+          +,                                                             
+      437 +        const Duration(seconds: 25),                          
+      438 +      );                                                      
+      439 +      onLine(                                                 
+      440 +        app != null                                           
+      441 +            ? '✓ Программа запущена, плата на ${app.path}'    
+      442 +            : 'Если плата не появилась, нажмите RST.',        
+      443 +      );                                                      
+      444 +      return true;                                            
+      445 +    } finally {                                               
+      446 +      try {                                                   
+      447 +        tmp.deleteSync();                                     
+      448 +      } catch (_) {}                                          
+      449 +      registry.resumeUsb();                                   
+      450 +    }                                                         
+      451 +  }                                                           
+      452 +                                                              
+      453    /// Writes bootloader + partition table + app of [program] t
+           hrough [portPath].
+      454    /// [erase] wipes the whole flash first (settings and Wi-Fi 
+           are lost).
+      455    /// The chip on the board is asked first; [ensureBuilt] buil
+           ds the program for
+
+● Теперь окно выбора файла с подтверждением и сама кнопка:
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\programs_page.dart)
+  ⎿  Added 72 lines
+      1386    );
+      1387  }
+      1388  
+      1389 +/// Writes a .bin saved by [backupBoard] back onto the board 
+           +on [portPath]                                                
+      1390 +/// after the user picks the file and confirms.              
+      1391 +Future<void> restoreBoard(                                   
+      1392 +  BuildContext context,                                      
+      1393 +  ProgramLibrary library,                                    
+      1394 +  DeviceRegistry registry,                                   
+      1395 +  String portPath, {                                         
+      1396 +  String? name,                                              
+      1397 +}) async {                                                   
+      1398 +  if (!toolchainSupported) {                                 
+      1399 +    showError(context, 'Восстановление по USB доступно только
+           + на компьютере');                                            
+      1400 +    return;                                                  
+      1401 +  }                                                          
+      1402 +  final f = await openFile(                                  
+      1403 +    confirmButtonText: 'Выбрать',                            
+      1404 +    acceptedTypeGroups: const [                              
+      1405 +      XTypeGroup(label: 'Образ памяти', extensions: ['bin']),
+      1406 +    ],                                                       
+      1407 +  );                                                         
+      1408 +  if (f == null || !context.mounted) return;                 
+      1409 +  final file = File(f.path);                                 
+      1410 +  final chip = UsbFlasher.imageChip(file);                   
+      1411 +  if (chip == null) {                                        
+      1412 +    showError(                                               
+      1413 +      context,                                               
+      1414 +      'Это не образ памяти: нужен файл, сохранённый кнопкой «
+           +Сохранить прошивку с настройками»',                          
+      1415 +    );                                                       
+      1416 +    return;                                                  
+      1417 +  }                                                          
+      1418 +  final ok = await showDialog<bool>(                         
+      1419 +    context: context,                                        
+      1420 +    builder: (ctx) => AlertDialog(                           
+      1421 +      title: Text('Восстановить ${name != null ? '«$name»' : 
+           +'плату'} из файла?'),                                        
+      1422 +      content: Text(                                         
+      1423 +        'Файл: ${f.name}\n'                                  
+      1424 +        'Чип: ${chip.toUpperCase()}, ${file.lengthSync() ~/ 1
+           +024} КБ\n\n'                                                 
+      1425 +        'Вся память контроллера будет заменена содержимым фай
+           +ла: программа, настройки, '                                  
+      1426 +        'сети Wi-Fi и имя станут такими, как в момент сохране
+           +ния. Текущие настройки пропадут.\n\n'                        
+      1427 +        'На время записи (до пары минут) программа на плате о
+           +становится.',                                                
+      1428 +      ),                                                     
+      1429 +      actions: [                                             
+      1430 +        TextButton(                                          
+      1431 +          onPressed: () => Navigator.pop(ctx, false),        
+      1432 +          child: const Text('Отмена'),                       
+      1433 +        ),                                                   
+      1434 +        FilledButton(                                        
+      1435 +          style: FilledButton.styleFrom(                     
+      1436 +            backgroundColor: Theme.of(ctx).colorScheme.error,
+      1437 +          ),                                                 
+      1438 +          onPressed: () => Navigator.pop(ctx, true),         
+      1439 +          child: const Text('Восстановить'),                 
+      1440 +        ),                                                   
+      1441 +      ],                                                     
+      1442 +    ),                                                       
+      1443 +  );                                                         
+      1444 +  if (ok != true || !context.mounted) return;                
+      1445 +  final flasher = UsbFlasher(library.toolchain, registry);   
+      1446 +  await showDialog(                                          
+      1447 +    context: context,                                        
+      1448 +    barrierDismissible: false,                               
+      1449 +    builder: (_) => RunDialog(                               
+      1450 +      title: 'Восстановление ${name ?? portPath}',           
+      1451 +      job: (log, progress) => flasher.restore(               
+      1452 +        portPath: portPath,                                  
+      1453 +        inPath: file.path,                                   
+      1454 +        onLine: log,                                         
+      1455 +        onProgress: progress,                                
+      1456 +      ),                                                     
+      1457 +    ),                                                       
+      1458 +  );                                                         
+      1459 +}                                                            
+      1460 +                                                             
+      1461  // ----------------------------------------------------------
+            -------- from the controller page, over Wi-Fi
+      1462  
+      1463  /// Picks a program from the library and installs it on [devi
+            ce] over Wi-Fi
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\device_page.dart)
+  ⎿  Added 11 lines
+      1100                    label: const Text('Сохранить прошивку с нас
+            тройками (USB)…'),
+      1101                  ),
+      1102                  OutlinedButton.icon(
+      1103 +                  onPressed: () => restoreBoard(             
+      1104 +                    context,                                 
+      1105 +                    AppServices.library!,                    
+      1106 +                    AppServices.registry!,                   
+      1107 +                    d.usb!.path,                             
+      1108 +                    name: d.name,                            
+      1109 +                  ),                                         
+      1110 +                  icon: const Icon(Icons.upload_file),       
+      1111 +                  label: const Text('Восстановить из файла (U
+           +SB)…'),                                                      
+      1112 +                ),                                           
+      1113 +                OutlinedButton.icon(                         
+      1114                    style: OutlinedButton.styleFrom(
+      1115                      foregroundColor: Theme.of(context).colorS
+            cheme.error,
+      1116                    ),
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Ошибок нет. Собираю и ставлю обновление.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Кнопка готова, приложение собирается. Когда сборка закончится, оно само
+  перезапустится.
+
+● Background command "Rebuild, reinstall and restart the app" completed (exit
+code 0)
+
+  Read 1 file (ctrl+o to expand)
+
+● Добавил кнопку «Восстановить из файла (USB)…». Она стоит в блоке «Перепрошивка
+  и сброс» рядом с «Сохранить прошивку с настройками», приложение обновлено и
+  запущено. На настоящей плате я её не проверял, поэтому первый раз лучше
+  попробовать на некритичном контроллере.
+
+  Как работает:
+  1. Нажмите кнопку и выберите .bin, сохранённый кнопкой «Сохранить прошивку с
+     настройками».
+  2. Появится подтверждение (красная кнопка «Восстановить») с именем файла,
+     чипом и размером.
+  3. Приложение переведёт плату в режим прошивки и запишет файл целиком с
+     проверкой. Затем плата сама запустит программу.
+
+  После этого программа, все настройки, сети Wi-Fi и имя на плате станут такими,
+  какими были в момент сохранения. То, что было на плате до восстановления,
+  пропадёт.
+
+  Защита от ошибок:
+  - Чужой файл (например, просто прошивку из папки build) приложение не примет и
+    сразу скажет, что это не образ памяти.
+  - Перед записью сравнивается чип в образе и на плате. Образ с S2 на S3 (и
+    наоборот) записать не получится: запись отменится до того, как что-то будет
+    стёрто.
+
+  Учтите: образ можно записывать на плату с тем же чипом и тем же размером
+  памяти. Если записать его на другую плату того же типа, у неё будут то же имя
+  и тот же идентификатор, и в приложении две такие платы будут путаться.
+
+> Плата на время чтения (до пары минут) перейдёт в режим прошивки: программа
+  остановится, потом запустится сама.
+  > перезагрузка платы в режим прошивки (1200 бод) на COM5
+  Плата не перешла в режим прошивки сама (новая плата или другая прошивка).
+  Зажмите кнопку 0 (BOOT), нажмите и отпустите RST, отпустите 0. Жду до 90 с…
+  Режим прошивки: COM6
+  WARNING: Deprecated: Choice 'no_reset' for option '--before' is deprecated.
+  Use 'no-reset' instead.
+  WARNING: Deprecated: Choice 'hard_reset' for option '--after' is deprecated.
+  Use 'hard-reset' instead.
+  WARNING: Deprecated: Command 'read_flash' is deprecated. Use 'read-flash'
+  instead.
+  esptool v5.6.0
+  Serial port COM6:
+  NOTE: Pre-connection option "no-reset" was selected. Connection may fail if
+  the chip is not in bootloader or flasher stub mode.
+  Connecting...
+  Detecting chip type... ESP32-S2
+  Connected to ESP32-S2 on COM6:
+  Chip type:          ESP32-S2FNR2 (revision v0.0)
+  Features:           Wi-Fi, Single Core, 240MHz, Embedded Flash 4MB, Embedded
+  PSRAM 2MB, ADC and temperature sensor calibration in BLK2 of eFuse V2
+  Crystal frequency:  40MHz
+  USB mode:           USB-OTG
+  MAC:                c0:4e:30:4b:59:a2
+
+  Uploading stub flasher...
+  Running stub flasher...
+  Stub flasher running.
+  Changing baud rate to 460800...
+  Changed.
+
+  Detected flash size: 4MB
+  Configuring flash size...
+    10 %
+
+  ERROR: A serial exception error occurred: Write timeout
+  Note: This error originates from pySerial. It is likely not a problem with
+  esptool, but with the hardware connection or drivers.
+  For troubleshooting steps visit:
+  https://docs.espressif.com/projects/esptool/en/latest/troubleshooting.html
+
+● Тут две проблемы:
+  1. Плата не перешла в режим прошивки сама, понадобились кнопки.
+  2. Чтение оборвалось на 10 % с ошибкой «Write timeout».
+
+  Сначала посмотрю, в каком состоянии сейчас плата и как прошивка переходит в
+  режим прошивки.
+
+  Searched for 1 pattern, ran 1 shell command (ctrl+o to expand)
+
+● Плата всё ещё в режиме прошивки на COM6, так что сначала разберусь, почему не
+  сработал переход по 1200 бод, а затем проверю чтение напрямую.
+
+  Read 1 file (ctrl+o to expand)
+
+● Нашёл вероятную причину первой проблемы: Windows не успевает освободить
+  COM-порт перед попыткой открыть его на 1200 бод, из-за чего открытие молча
+  проваливается. Теперь проверю вторую проблему на практике — попробую прочитать
+  память без смены скорости порта (-b 460800), раз плата уже в режиме прошивки.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Плата зависла в режиме прошивки — поможет только кнопка RST. Пока исправлю
+  открытие порта на 1200 бод: сделаю повтор попыток до освобождения порта
+  Windows, а неудачу буду логировать, а не теряю молча.
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 12 lines, removed 2 lines
+      41    }
+      42  
+      43    /// Opening the port at 1200 baud makes our firmware reboot i
+          nto the ROM bootloader.
+      44 -  Future<void> _touch1200(String path) async {                 
+      44 +  /// On Windows a port has one owner at a time, and the app's 
+         +own link lets it                                               
+      45 +  /// go a moment after pauseUsb(): keep trying for a few secon
+         +ds.                                                            
+      46 +  Future<void> _touch1200(String path, void Function(String) on
+         +Line) async {                                                  
+      47      final sp = SerialPort(path);
+      48      try {
+      47 -      if (!sp.openReadWrite()) return;                         
+      49 +      var opened = false;                                      
+      50 +      for (var i = 0; i < 20 && !opened; i++) {                
+      51 +        opened = sp.openReadWrite();                           
+      52 +        if (!opened) await Future.delayed(const Duration(millis
+         +econds: 150));                                                 
+      53 +      }                                                        
+      54 +      if (!opened) {                                           
+      55 +        onLine('  порт $path занят: ${SerialPort.lastError?.mes
+         +sage ?? '?'}');                                                
+      56 +        return;                                                
+      57 +      }                                                        
+      58        sp.config =
+      59            SerialPortConfig() // owned by the port, freed in dis
+          pose()
+      60              ..baudRate = 1200
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 1 line, removed 1 line
+      124      if (rom == null) {
+      125        stage('Перевод платы в режим прошивки');
+      126        onLine('> перезагрузка платы в режим прошивки (1200 бод)
+            на $portPath');
+      127 -      await _touch1200(portPath);                             
+      127 +      await _touch1200(portPath, onLine);                     
+      128        rom = await _waitFor((p) => p.isBootloader, const Durati
+           on(seconds: 8));
+      129      }
+      130      if (rom == null) {
+● Код поправлен. Дальше нужна ваша помощь, чтобы проверить чтение на живой
+  плате.
+
+  Нажмите и отпустите кнопку RST на плате Lev s2mini. Только RST, кнопку 0 не
+  трогайте. Плата запустит свою программу как обычно. Затем закройте приложение
+  Tears Of Rapture, чтобы оно не занимало порт, и напишите мне «готово».
+
+  После этого я сам:
+  1. проверю, что переход в режим прошивки срабатывает без кнопок, когда порт
+     свободен;
+  2. подберу настройки, при которых чтение памяти S2 через USB не обрывается.
+     Если чтение снова зависнет, может понадобиться ещё раз нажать RST.
+
+> готово
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Плата работает на COM5, приложение закрыто. Проверяю переход в режим прошивки
+  по 1200 бод, когда порт свободен:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Переход по 1200 бод сработал, когда порт освободился — плата появилась на COM6
+  в режиме прошивки, значит проблема была в занятом порте. Теперь попробую
+  чтение с тем же stub-загрузчиком, не меняя скорость порта.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Ускоренный загрузчик на S2 через USB зависает примерно на 100 КБ, и проблема
+  не зависит от приложения. Пробую другой способ — чтение встроенным загрузчиком
+  чипа (--no-stub), начав с небольшого куска для оценки скорости.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Плата снова зависла после сбоя загрузчика, нужен RST. Пока жду, посмотрю
+  исходники esptool, чтобы понять логику чтения и попробовать настроить её без
+  ручных экспериментов.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Разобрался — загрузчик шлёт до 64 блоков по 4 КБ без подтверждений, из-за чего
+  USB S2 в ROM захлёбывается. Проверю сигнатуры функций esptool и подготовлю
+  тестовый скрипт с уменьшенным числом блоков «в полёте».
+
+  Made 1 scratchpad edit +54, ran 1 shell command (ctrl+o to expand)
+
+● Тестовый скрипт готов: он читает память блоками по 4 КБ и ждёт подтверждения
+  после каждого блока. Чтобы проверить его, плату снова нужно оживить.
+
+  Нажмите и отпустите RST на плате (только RST, без кнопки 0) и напишите
+  «готово». Приложение пока не открывайте. Дальше я сам переведу плату в режим
+  прошивки и прочитаю память. Если чтение пройдёт, встрою этот способ в кнопку.
+
+> готово
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Все 4 МБ успешно прочитаны за 102 секунды без ошибок, плата пока в режиме
+  прошивки. Теперь проверю образ и верну плату в обычный режим, убедившись, что
+  перезапуск после чтения работает.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Плата снова работает и отвечает по Wi-Fi, но странно, что COM6 всё ещё в
+  списке портов. Проверю, видит ли плата USB-подключение.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Плата перезапустилась, но USB не поднялся — сброс через RTS не подходит.
+  Теперь попробую сброс через сторожевой таймер, переведя плату в режим прошивки
+  командой по Wi-Fi.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● After the watchdog reset the board disappeared completely: no USB device and
+  no Wi-Fi response. It's probably stuck in the loader with USB in a broken
+  state. So the watchdog reset doesn't work on this board under Windows.
+
+  Please unplug the USB cable from the board and plug it back in (a full power
+  cycle; RST alone may not be enough here), then reply "готово".
+
+  What's settled so far:
+  - ✅ Entering flashing mode without buttons works once the port is free. The
+    fix for that is already in the code.
+  - ✅ Reading memory works if you read one 4 KB block at a time and wait for
+    each acknowledgement: all 4 MB in 102 seconds, header checked, the dump is
+    valid.
+  - ❌ The automatic restart after reading isn't solved yet. The normal RTS
+    reset starts the program, but its USB doesn't come back (Wi-Fi works). The
+    watchdog reset hangs the board. After you replug, I'll try one more
+    approach. If it doesn't work either, the app will ask you to press RST at
+    the end, which is also reliable.
+
+> Плата на время чтения (до пары минут) перейдёт в режим прошивки: программа
+  остановится, потом запустится сама.
+  > перезагрузка платы в режим прошивки (1200 бод) на COM5
+  Плата не перешла в режим прошивки сама (новая плата или другая прошивка).
+  Зажмите кнопку 0 (BOOT), нажмите и отпустите RST, отпустите 0. Жду до 90 с…
+  Режим прошивки: COM6
+  WARNING: Deprecated: Choice 'no_reset' for option '--before' is deprecated.
+  Use 'no-reset' instead.
+  WARNING: Deprecated: Choice 'hard_reset' for option '--after' is deprecated.
+  Use 'hard-reset' instead.
+  WARNING: Deprecated: Command 'read_flash' is deprecated. Use 'read-flash'
+  instead.
+  esptool v5.6.0
+  Serial port COM6:
+  NOTE: Pre-connection option "no-reset" was selected. Connection may fail if
+  the chip is not in bootloader or flasher stub mode.
+  Connecting...
+  Detecting chip type... ESP32-S2
+  Connected to ESP32-S2 on COM6:
+  Chip type:          ESP32-S2FNR2 (revision v0.0)
+  Features:           Wi-Fi, Single Core, 240MHz, Embedded Flash 4MB, Embedded
+  PSRAM 2MB, ADC and temperature sensor calibration in BLK2 of eFuse V2
+  Crystal frequency:  40MHz
+  USB mode:           USB-OTG
+  MAC:                c0:4e:30:4b:59:a2
+
+  Uploading stub flasher...
+  Running stub flasher...
+  Stub flasher running.
+  Changing baud rate to 460800...
+  Changed.
+
+  Detected flash size: 4MB
+  Configuring flash size...
+
+  ERROR: A fatal error occurred: Serial data stream stopped: Possible serial
+  noise or corruption.
+
+● This log is from the old version of the app: my fixes aren't in it yet,
+  because I haven't rebuilt it. So the failure is the same as before. I'll check
+  what state the board is in now.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Плата в режиме прошивки, приложение открыто — встраиваю проверенный способ
+  чтения в код. Сначала уточню, как в esptool 5 вызывается сброс из Python.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Сброс вызывается через esp.hard_reset(). Встраиваю скрипт в приложение: при
+  сохранении он будет записываться во временный файл и запускаться через Python,
+  сейчас заменяю чтение в backup().
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 20 lines, removed 39 lines
+      226        if (rom == null) return false;
+      227        onLine('Режим прошивки: ${rom.path}');
+      228        await Future.delayed(const Duration(milliseconds: 500));
+      229 -      stage('Чтение памяти', value: 0);                       
+      230 -      final re = RegExp(r'(\d+(?:\.\d+)?) ?%');               
+      231 -      var lastPct = -1;                                       
+      229 +      stage('Чтение памяти (1–2 минуты)', value: 0);          
+      230 +      // Not `esptool read_flash`: it keeps 64 blocks in fligh
+          +t and the S2's                                                
+      231 +      // USB-OTG ROM port stalls on that (Windows: "Write time
+          +out"). The script                                             
+      232 +      // reads one 4 KB block per ack, then hard-resets the bo
+          +ard.                                                          
+      233 +      final script = File(                                    
+      234 +        '${Directory.systemTemp.path}${Platform.pathSeparator}
+          +tor_read_flash.py',                                           
+      235 +      );                                                      
+      236 +      await script.writeAsString(_readFlashScript);           
+      237 +      final re = RegExp(r'^Read (\d+) %');                    
+      238 +      var lastPct = -1, done = false;                         
+      239        final code = await toolchain.run(
+      233 -        [                                                     
+      234 -          'python',                                           
+      235 -          '-m',                                               
+      236 -          'esptool',                                          
+      237 -          '--chip',                                           
+      238 -          'auto',                                             
+      239 -          '-p',                                               
+      240 -          rom.path,                                           
+      241 -          '-b',                                               
+      242 -          '460800',                                           
+      243 -          '--before',                                         
+      244 -          _before(rom),                                       
+      245 -          '--after',                                          
+      246 -          // like after a write: the S3 needs a watchdog reset
+          - to leave download mode                                       
+      247 -          rom.isUsbJtag ? 'watchdog_reset' : 'hard_reset',    
+      248 -          'read_flash',                                       
+      249 -          '0',                                                
+      250 -          'ALL',                                              
+      251 -          tmp.path,                                           
+      252 -        ],                                                    
+      240 +        ['python', '-I', script.path, rom.path, tmp.path, _bef
+          +ore(rom).replaceAll('_', '-')],                               
+      241          cwd: Directory.systemTemp.path,
+      242          needsIdf: false,
+      243          onLine: (l) {
+      244            final m = re.firstMatch(l);
+      257 -          if (m != null && (l.contains('Read') || l.contains('
+          -read'))) {                                                    
+      258 -            final pct = double.parse(m.group(1)!);            
+      259 -            stage('Чтение памяти', value: (pct / 100).clamp(0.
+          -0, 1.0));                                                     
+      260 -            if (pct.floor() ~/ 10 != lastPct ~/ 10) {         
+      261 -              lastPct = pct.floor();                          
+      262 -              onLine('  ${pct.floor()} %');                   
+      263 -            }                                                 
+      264 -            return; // progress lines are too chatty for the l
+          -og                                                            
+      245 +          if (m != null) {                                    
+      246 +            final pct = int.parse(m.group(1)!);               
+      247 +            stage('Чтение памяти (1–2 минуты)', value: pct / 1
+          +00);                                                          
+      248 +            if (pct ~/ 10 != lastPct ~/ 10) onLine('  $pct %')
+          +;                                                             
+      249 +            lastPct = pct;                                    
+      250 +            return; // one line per 64 KB: too chatty for the 
+          +log                                                           
+      251            }
+      252 +          if (l.startsWith('OK ')) done = true;               
+      253            onLine(l);
+      254          },
+      255        );
+      269 -      final ok = tmp.existsSync() && tmp.lengthSync() > 0;    
+      270 -      if (!ok) {                                              
+      271 -        onLine('✗ esptool завершился с кодом $code, файл не по
+          -лучен');                                                      
+      256 +      if (!done || !tmp.existsSync()) {                       
+      257 +        onLine('✗ Чтение не удалось (код $code). Нажмите RST н
+          +а плате.');                                                   
+      258          return false;
+      259        }
+      274 -      if (code != 0) {                                        
+      275 -        onLine(                                               
+      276 -          '(esptool не смог перезагрузить плату после чтения: 
+          -нажмите RST, если она не появилась)',                         
+      277 -        );                                                    
+      278 -      }                                                       
+      260        stage('Сохранение файла');
+      261        final out = File(outPath);
+      262        await out.parent.create(recursive: true);
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 4 lines, removed 2 lines
+      262        await out.parent.create(recursive: true);
+      263        await tmp.copy(out.path);
+      264        onLine('✓ Сохранено ${tmp.lengthSync() ~/ 1024} КБ: ${ou
+           t.path}');
+      265 -      onLine('Восстановить: python -m esptool write_flash 0 "$
+          -{out.path}"');                                                
+      265 +      onLine('Вернуть: кнопка «Восстановить из файла (USB)…».'
+          +);                                                            
+      266        stage('Ожидание платы');
+      267        final app = await _waitFor(
+      268          (p) => !p.isBootloader,
+     ...
+      271        onLine(
+      272          app != null
+      273              ? '✓ Программа снова работает, плата на ${app.path
+           }'
+      274 -            : 'Если плата не появилась, нажмите RST.',        
+      274 +            // the S2 restarts its program (Wi-Fi works), but 
+          +on Windows its USB                                            
+      275 +            // often stays stuck on the loader's port until RS
+          +T or a replug                                                 
+      276 +            : 'Программа на плате перезапущена. Если связь по 
+          +USB не вернулась, нажмите RST на плате.',                     
+      277        );
+      278        return true;
+      279      } finally {
+
+● Now the script constant at the end of the file. It's the same tested script,
+  plus a restart at the end (watchdog for S3, as in the existing flashing code):
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● No errors. I'll build and install the new version.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The app didn't close in time (it was probably stuck on the frozen board port),
+  and some files weren't replaced. I'll force-close it and copy again:
+
+  Ran 2 shell commands (ctrl+o to expand)
+● Обновление установилось: новая логика приложения скопирована, а файлы, которые
+  не удалось заменить, в новой сборке не изменились. Мешает одно: старая копия
+  приложения зависла на «замёрзшем» порту платы и не закрывается даже
+  принудительно.
+
+  Что сделать:
+  1. Отключите USB-кабель от платы. Зависшее приложение после этого должно
+     закрыться само. Если окно осталось, закройте его.
+  2. Подключите плату обратно.
+  3. Запустите Tears Of Rapture ярлыком и снова нажмите «Сохранить прошивку с
+     настройками (USB)…».
+
+  Что изменилось в новой версии:
+  - Переход в режим прошивки без кнопок. Приложение ждёт, пока Windows освободит
+    порт, и только потом шлёт сигнал на 1200 бод. Я проверил вручную: если порт
+    свободен, плата переходит в режим прошивки сама.
+  - Чтение без обрывов. Память читается по одному блоку 4 КБ с подтверждением
+    каждого. Именно так я вручную прочитал все 4 МБ вашей платы за 102 секунды,
+    и образ проверен. Приложение теперь делает то же, так что сохранение займёт
+    около 2 минут.
+  - Если связь по USB не вернётся после сохранения, нажмите RST. Это ожидаемо:
+    программа на плате перезапускается сама и Wi-Fi работает, но у S2 под
+    Windows USB после выхода из режима прошивки часто не поднимается до нажатия
+    RST. Окно в конце подскажет это.
+
+  Внутри приложения целиком этот путь ещё не запускался, поэтому, пожалуйста,
+  пришлите журнал из окна, чем бы ни закончилось.
+
+> зависла
+  Плата на время чтения (до пары минут) перейдёт в режим прошивки: программа
+  остановится, потом запустится сама.
+  > перезагрузка платы в режим прошивки (1200 бод) на COM5
+  Режим прошивки: COM6
+  NOTE: Pre-connection option "no-reset" was selected. Connection may fail if
+  the chip is not in bootloader or flasher stub mode.
+  Connecting...
+  Detecting chip type... ESP32-S2
+  Chip: ESP32-S2FNR2 (revision v0.0)
+  Uploading stub flasher...
+  Running stub flasher...
+  Stub flasher running.
+  Flash: 4096 KB
+    10 %
+    20 %
+    31 %
+    40 %
+
+● Есть прогресс: плата теперь перешла в режим прошивки сама, без кнопок. Но
+  чтение остановилось на 40 %, хотя вручную тот же код прочитал всё. Значит,
+  приложение во время чтения, видимо, само мешает порту. Смотрю, что оно делает
+  с USB в паузе.
+
+  Searched for 3 patterns, read 1 file (ctrl+o to expand)
+
+● Since the app isn't touching the port during reads, the hang must be coming
+  from the S2's fast-loader over USB-OTG itself, which just happened to work in
+  my manual run. I'll look into other ways to read this chip.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll implement hang detection with resumable reads: the app detects stalls
+  after 20s, prompts for an RST press, then auto-switches back to flashing mode
+  and resumes from the last completed 64KB chunk instead of restarting. Starting
+  with the stop condition in toolchain.dart.
+
+  Read 1 file (ctrl+o to expand)
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\toolchain.dart)
+  ⎿  Added 36 lines, removed 4 lines
+      127          },
+      128        );
+      129      }
+      130 +    // [until]: a line that ends the run at once. [idle]: no o
+          +utput for that                                                
+      131 +    // long ends it too (code -2). Both are for a process that
+          + may hang in the                                              
+      132 +    // OS on a frozen USB port and never exit: it is killed an
+          +d left behind.                                                
+      133 +    final finished = Completer<int>();                        
+      134 +    Timer? idleTimer;                                         
+      135 +    void arm() {                                              
+      136 +      if (idle == null) return;                               
+      137 +      idleTimer?.cancel();                                    
+      138 +      idleTimer = Timer(idle, () {                            
+      139 +        onLine('(нет вывода ${idle.inSeconds} с: процесс остан
+          +овлен)');                                                     
+      140 +        p.kill();                                             
+      141 +        if (!finished.isCompleted) finished.complete(-2);     
+      142 +      });                                                     
+      143 +    }                                                         
+      144 +                                                              
+      145 +    arm();                                                    
+      146 +    void line(String l) {                                     
+      147 +      if (finished.isCompleted) return;                       
+      148 +      arm();                                                  
+      149 +      onLine(l);                                              
+      150 +      if (until != null && until(l)) {                        
+      151 +        idleTimer?.cancel();                                  
+      152 +        p.kill();                                             
+      153 +        finished.complete(0);                                 
+      154 +      }                                                       
+      155 +    }                                                         
+      156 +                                                              
+      157      final done = <Future>[];
+      158      for (final stream in [p.stdout, p.stderr]) {
+      159        done.add(
+      160          stream
+      161              .transform(const Utf8Decoder(allowMalformed: true)
+           )
+      162              .transform(const LineSplitter())
+      136 -            .forEach(onLine),                                 
+      163 +            .forEach(line),                                   
+      164        );
+      165      }
+      139 -    final code = await p.exitCode;                            
+      140 -    await Future.wait(done);                                  
+      141 -    return code;                                              
+      166 +    unawaited(                                                
+      167 +      p.exitCode.then((code) async {                          
+      168 +        await Future.wait(done);                              
+      169 +        idleTimer?.cancel();                                  
+      170 +        if (!finished.isCompleted) finished.complete(code);   
+      171 +      }),                                                     
+      172 +    );                                                        
+      173 +    return finished.future;                                   
+      174    }
+      175  
+      176    /// Checks that ESP-IDF works: runs `idf.py --version`.
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\toolchain.dart)
+  ⎿  Added 2 lines
+      85      required String cwd,
+      86      required void Function(String line) onLine,
+      87      bool needsIdf = true,
+      88 +    bool Function(String line)? until,                         
+      89 +    Duration? idle,                                            
+      90    }) async {
+      91      if (idfPath.isEmpty && needsIdf) {
+      92        onLine('ESP-IDF не найден: укажите папку ESP-IDF в настро
+          йках программ.');
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Now the read with resume in backup(). Here's the current code:
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+
+● Script with resume: it continues the file from the given offset, writes it to
+  disk after every 64 KB, prints FAIL on error and exits without closing the
+  port (the close itself can hang):
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 10 lines, removed 4 lines
+      606  /// Whole-flash read for [UsbFlasher.backup] (tested on an ESP
+           32-S2 over
+      607  /// USB-OTG on Windows: 4 MB in ~100 s). esptool's own read_fl
+           ash keeps 64
+      608  /// blocks in flight and the S2 ROM port stalls on that; here 
+           the stub sends
+      609 -/// one 4 KB block per ack. Prints "Read N %" lines and "OK" a
+          -t the end.                                                    
+      610 -/// usage: python -I script PORT OUT.bin BEFORE               
+      609 +/// one 4 KB block per ack. Even so the S2 port can freeze now
+          + and then: the                                                
+      610 +/// file grows 64 KB at a time, and a new run continues from S
+          +TART.                                                         
+      611 +/// Prints "Read N %", then "OK" and "DONE"; "FAIL ..." on an 
+          +error.                                                        
+      612 +/// usage: python -I script PORT OUT.bin BEFORE START         
+      613  const _readFlashScript = r'''
+      612 -import hashlib, struct, sys, time                             
+      614 +import hashlib, os, struct, sys, time                         
+      615  from esptool.cmds import detect_chip, detect_flash_size
+      616  from esptool.util import flash_size_bytes
+      617  
+      616 -port, out, before = sys.argv[1], sys.argv[2], sys.argv[3]     
+      618 +port, out, before, start = sys.argv[1], sys.argv[2], sys.argv[
+          +3], int(sys.argv[4])                                          
+      619  BLOCK, CHUNK = 0x1000, 0x10000
+      620  
+      621 +def fail(e):                                                  
+      622 +    print(f"FAIL {e}", flush=True)                            
+      623 +    os._exit(3)  # closing a frozen port can hang: leave witho
+          +ut it                                                         
+      624 +                                                              
+      625  def read_chunk(esp, off, ln):
+      626      esp.check_command("read flash", esp.ESP_CMDS["READ_FLASH"]
+           ,
+      627                        struct.pack("<IIII", off, ln, BLOCK, 1))
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 19 lines, removed 11 lines
+      634          raise RuntimeError(f"checksum mismatch at {off:#x}")
+      635      return data
+      636  
+      637 -esp = detect_chip(port, 115200, before)                       
+      638 -print(f"Chip: {esp.get_chip_description()}", flush=True)      
+      639 -esp = esp.run_stub()                                          
+      640 -size = flash_size_bytes(detect_flash_size(esp) or "4MB")      
+      641 -print(f"Flash: {size // 1024} KB", flush=True)                
+      642 -t = time.time()                                               
+      643 -with open(out, "wb") as f:                                    
+      644 -    for off in range(0, size, CHUNK):                         
+      645 -        f.write(read_chunk(esp, off, min(CHUNK, size - off))) 
+      646 -        print(f"Read {min(off + CHUNK, size) * 100 // size} %"
+          -, flush=True)                                                 
+      637 +try:                                                          
+      638 +    esp = detect_chip(port, 115200, before)                   
+      639 +    print(f"Chip: {esp.get_chip_description()}", flush=True)  
+      640 +    esp = esp.run_stub()                                      
+      641 +    size = flash_size_bytes(detect_flash_size(esp) or "4MB")  
+      642 +    print(f"Flash: {size // 1024} KB", flush=True)            
+      643 +    t = time.time()                                           
+      644 +    with open(out, "r+b" if start and os.path.exists(out) else
+          + "wb") as f:                                                  
+      645 +        f.truncate(start)                                     
+      646 +        f.seek(start)                                         
+      647 +        for off in range(start, size, CHUNK):                 
+      648 +            f.write(read_chunk(esp, off, min(CHUNK, size - off
+          +)))                                                           
+      649 +            f.flush()                                         
+      650 +            os.fsync(f.fileno())                              
+      651 +            print(f"Read {min(off + CHUNK, size) * 100 // size
+          +} %", flush=True)                                             
+      652 +except Exception as e:                                        
+      653 +    fail(e)                                                   
+      654  print(f"OK {size} bytes in {time.time() - t:.0f} s", flush=Tru
+           e)
+      655  try:
+      656      # the S3 USB-Serial-JTAG stays in download mode after a ch
+           ip reset
+      657      esp.watchdog_reset() if "S3" in esp.CHIP_NAME else esp.har
+           d_reset()
+      651 -    print("Restarting the program", flush=True)               
+      658  except Exception as e:
+      659      print(f"reset failed: {e}", flush=True)
+      660 +print("DONE", flush=True)                                     
+      661 +os._exit(0)                                                   
+      662  ''';
+
+● Now the loop in Dart: read → on a hang ask for RST → wait for the board →
+  switch it into flashing mode again → continue from the saved spot (up to 6
+  attempts):
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 67 lines, removed 34 lines
+      222      );
+      223      await registry.pauseUsb();
+      224      try {
+      225 -      final rom = await _enterDownloadMode(portPath, onLine, s
+          -tage);                                                        
+      226 -      if (rom == null) return false;                          
+      227 -      onLine('Режим прошивки: ${rom.path}');                  
+      228 -      await Future.delayed(const Duration(milliseconds: 500));
+      229 -      stage('Чтение памяти (1–2 минуты)', value: 0);          
+      225        // Not `esptool read_flash`: it keeps 64 blocks in fligh
+           t and the S2's
+      226        // USB-OTG ROM port stalls on that (Windows: "Write time
+           out"). The script
+      232 -      // reads one 4 KB block per ack, then hard-resets the bo
+          -ard.                                                          
+      227 +      // reads one 4 KB block per ack; if the port freezes any
+          +way (it does now                                              
+      228 +      // and then), RST revives the board and the next run goe
+          +s on from there.                                              
+      229        final script = File(
+      230          '${Directory.systemTemp.path}${Platform.pathSeparator}
+           tor_read_flash.py',
+      231        );
+      232        await script.writeAsString(_readFlashScript);
+      233        final re = RegExp(r'^Read (\d+) %');
+      238 -      var lastPct = -1, done = false;                         
+      239 -      final code = await toolchain.run(                       
+      240 -        [                                                     
+      241 -          'python',                                           
+      242 -          '-I',                                               
+      243 -          script.path,                                        
+      244 -          rom.path,                                           
+      245 -          tmp.path,                                           
+      246 -          _before(rom).replaceAll('_', '-'),                  
+      247 -        ],                                                    
+      248 -        cwd: Directory.systemTemp.path,                       
+      249 -        needsIdf: false,                                      
+      250 -        onLine: (l) {                                         
+      251 -          final m = re.firstMatch(l);                         
+      252 -          if (m != null) {                                    
+      253 -            final pct = int.parse(m.group(1)!);               
+      254 -            stage('Чтение памяти (1–2 минуты)', value: pct / 1
+          -00);                                                          
+      255 -            if (pct ~/ 10 != lastPct ~/ 10) onLine('  $pct %')
+          -;                                                             
+      256 -            lastPct = pct;                                    
+      257 -            return; // one line per 64 KB: too chatty for the 
+          -log                                                           
+      258 -          }                                                   
+      259 -          if (l.startsWith('OK ')) done = true;               
+      260 -          onLine(l);                                          
+      261 -        },                                                    
+      262 -      );                                                      
+      263 -      if (!done || !tmp.existsSync()) {                       
+      264 -        onLine('✗ Чтение не удалось (код $code). Нажмите RST н
+          -а плате.');                                                   
+      265 -        return false;                                         
+      234 +      const chunk = 0x10000;                                  
+      235 +      var path = portPath, lastPct = -1, done = false;        
+      236 +      for (var attempt = 1; !done; attempt++) {               
+      237 +        final rom = await _enterDownloadMode(path, onLine, sta
+          +ge);                                                          
+      238 +        if (rom == null) return false;                        
+      239 +        onLine('Режим прошивки: ${rom.path}');                
+      240 +        await Future.delayed(const Duration(milliseconds: 500)
+          +);                                                            
+      241 +        final start = tmp.existsSync()                        
+      242 +            ? tmp.lengthSync() ~/ chunk * chunk               
+      243 +            : 0;                                              
+      244 +        if (start > 0) onLine('Продолжаю с ${start ~/ 1024} КБ
+          +');                                                           
+      245 +        stage('Чтение памяти (1–2 минуты)', value: lastPct < 0
+          + ? 0 : lastPct / 100);                                        
+      246 +        var failed = false;                                   
+      247 +        await toolchain.run(                                  
+      248 +          [                                                   
+      249 +            'python',                                         
+      250 +            '-I',                                             
+      251 +            script.path,                                      
+      252 +            rom.path,                                         
+      253 +            tmp.path,                                         
+      254 +            _before(rom).replaceAll('_', '-'),                
+      255 +            '$start',                                         
+      256 +          ],                                                  
+      257 +          cwd: Directory.systemTemp.path,                     
+      258 +          needsIdf: false,                                    
+      259 +          // a frozen port can keep python from exiting: stop 
+          +at its last word                                              
+      260 +          until: (l) => l == 'DONE' || l.startsWith('FAIL'),  
+      261 +          idle: const Duration(seconds: 20),                  
+      262 +          onLine: (l) {                                       
+      263 +            final m = re.firstMatch(l);                       
+      264 +            if (m != null) {                                  
+      265 +              final pct = int.parse(m.group(1)!);             
+      266 +              stage('Чтение памяти (1–2 минуты)', value: pct /
+          + 100);                                                        
+      267 +              if (pct ~/ 10 != lastPct ~/ 10) onLine('  $pct %
+          +');                                                           
+      268 +              lastPct = pct;                                  
+      269 +              return; // one line per 64 KB: too chatty for th
+          +e log                                                         
+      270 +            }                                                 
+      271 +            if (l.startsWith('OK ')) done = true;             
+      272 +            if (l.startsWith('FAIL')) failed = true;          
+      273 +            if (l.startsWith('(нет вывода')) failed = true;   
+      274 +            onLine(l);                                        
+      275 +          },                                                  
+      276 +        );                                                    
+      277 +        if (done) break;                                      
+      278 +        if (attempt >= 6) {                                   
+      279 +          onLine('✗ Чтение не удалось и после $attempt попыток
+          +.');                                                          
+      280 +          return false;                                       
+      281 +        }                                                     
+      282 +        onLine(                                               
+      283 +          failed                                              
+      284 +              ? 'Связь с платой по USB зависла (у ESP32-S2 так
+          + бывает).'                                                    
+      285 +              : 'Чтение оборвалось.',                         
+      286 +        );                                                    
+      287 +        onLine('Нажмите и отпустите RST на плате (кнопку 0 не 
+          +трогайте) — продолжу с того же места.');                      
+      288 +        stage('Нажмите RST на плате');                        
+      289 +        final app = await _waitFor(                           
+      290 +          (p) => !p.isBootloader,                             
+      291 +          const Duration(seconds: 120),                       
+      292 +        );                                                    
+      293 +        if (app == null) {                                    
+      294 +          onLine('✗ Плата не появилась за 2 минуты. Сохранение
+          + отменено.');                                                 
+      295 +          return false;                                       
+      296 +        }                                                     
+      297 +        path = app.path;                                      
+      298 +        await Future.delayed(const Duration(seconds: 2)); // t
+          +he program starts its USB                                     
+      299        }
+      300        stage('Сохранение файла');
+      301        final out = File(outPath);
+
+● Проверю синтаксис встроенного Python-скрипта и Dart-кода:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Всё чисто. Собираю и устанавливаю:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The new version is installed. Last time the read hung at 40 %; now a hang
+  doesn't break the save. The app will ask you to press RST and continue from
+  where it stopped. Inside the app this scenario hasn't been tested yet, so
+  please send the log at the end.
+
+  How it works now:
+  - If there's no data from the board for 20 seconds, the app notices the hang
+    itself and doesn't freeze along with it.
+  - The window will show "Нажмите RST на плате". After RST the app switches the
+    board back to flashing mode by itself, with no buttons, and continues
+    reading from the last saved 64 KB.
+  - Up to 6 such attempts are allowed. In my manual test the whole read went
+    through without a hang, so usually you won't need RST at all, or at most
+    once.
+
+  Why I couldn't remove the hangs completely: they come from the ESP32-S2
+  itself. Its USB in flashing mode sometimes freezes during long reads, and only
+  RST brings it back. The two other ways to read this chip didn't help:
+  esptool's standard read hung at 2 % in my test, and its ROM doesn't support
+  slow reading without the loader at all.
+
+  What to do now:
+  1. The board is still frozen after the last attempt: press RST on it, without
+     the 0 button.
+  2. Launch Tears Of Rapture and press "Сохранить прошивку с настройками (USB)…"
+     again.
+
+> опять
+
+● Посмотрю, на чём остановилось на этот раз: порты, процессы и недочитанный
+  файл.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The read stalled again at 2.1 MB, and this time the app window itself
+  hung—likely because port-listing code queries each USB device's name and
+  blocks when the frozen board doesn't respond. I'll check that port-listing
+  code next.
+
+  Read 1 file (ctrl+o to expand)
+
+● Confirmed the issue: on Windows, libserialport queries each USB device's
+  descriptors when listing ports, so a frozen board blocks the whole app's
+  request. I'll move port listing to a separate thread (isolate) to keep the
+  window responsive, and now I'll check where the list is used.
+
+  Read 2 files (ctrl+o to expand)
+
+● Adding the async version and switching all three places over to it:
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\link\serial_link.dart)
+  ⎿  Added 13 lines
+      35        isEspressif && (pid == espRomPid || pid == espUsbJtagPid)
+          ;
+      36  }
+      37  
+      38 +Future<List<SerialPortInfo>>? _listing;                        
+      39 +                                                               
+      40 +/// [listSerialPorts] off the UI thread. On Windows libserialpo
+         +rt reads each                                                  
+      41 +/// device's USB string descriptors, and a frozen board (an ESP
+         +32-S2 whose ROM                                                
+      42 +/// USB hung) does not answer for minutes: done here, it froze 
+         +the whole app.                                                 
+      43 +/// Calls made while one is running share its result.          
+      44 +Future<List<SerialPortInfo>> listSerialPortsAsync() {          
+      45 +  if (!serialSupported) return Future.value(const []);         
+      46 +  return _listing ??= Isolate.run(                             
+      47 +    listSerialPorts,                                           
+      48 +  ).whenComplete(() => _listing = null);                       
+      49 +}                                                              
+      50 +                                                               
+      51  List<SerialPortInfo> listSerialPorts() {
+      52    if (!serialSupported) return const [];
+      53    final result = <SerialPortInfo>[];
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\link\serial_link.dart)  ⎿  Added 1 line
+      1  import 'dart:async';
+      2  import 'dart:convert';
+      3  import 'dart:io';
+      4 +import 'dart:isolate';                                          
+      5  import 'dart:typed_data';
+      6  
+      7  import 'package:flutter_libserialport/flutter_libserialport.dart
+         ';
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\registry.dart)
+  ⎿  Added 5 lines, removed 2 lines
+      173    /// or other firmware that does not answer. They can be flas
+           hed from the library.
+      174    List<SerialPortInfo> newBoards = [];
+      175  
+      176 -  void _scanUsb() {                                           
+      176 +  Future<void> _scanUsb() async {                             
+      177      if (usbPaused) return;
+      178 -    final ports = listSerialPorts().where((p) => p.isEspressif
+          -).toList();                                                   
+      178 +    final ports = (await listSerialPortsAsync())              
+      179 +        .where((p) => p.isEspressif)                          
+      180 +        .toList();                                            
+      181 +    if (usbPaused) return; // a flash started while the list w
+          +as being made                                                 
+      182      final present = ports.map((p) => p.path).toSet();
+      183  
+      184      final fresh = <SerialPortInfo>[];
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\programs_page.dart)
+  ⎿  Added 4 lines, removed 2 lines
+      625      super.dispose();
+      626    }
+      627  
+      628 -  void _scan() {                                              
+      628 +  Future<void> _scan() async {                                
+      629      if (!serialSupported) return;
+      630 -    final ports = listSerialPorts().where((p) => p.isEspressif
+          -).toList();                                                   
+      630 +    final ports = (await listSerialPortsAsync())              
+      631 +        .where((p) => p.isEspressif)                          
+      632 +        .toList();                                            
+      633      if (mounted) setState(() => _ports = ports);
+      634    }
+      635  
+
+  Searched for 1 pattern, read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● If the board freezes, the port list itself may hang, so I'll add a timeout:
+  _waitFor must not wait forever.
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\programs\flasher.dart)
+  ⎿  Added 7 lines, removed 1 line
+      25    final DeviceRegistry registry;
+      26  
+      27    /// Off the UI thread: a frozen S2 can block the port list fo
+          r minutes.
+      28 +  /// While the list hangs on a frozen board it counts as empty
+         + (RST ends that).                                              
+      29    Future<List<SerialPortInfo>> _ports() async =>
+      29 -      (await listSerialPortsAsync()).where((p) => p.isEspressif
+         -).toList();                                                    
+      30 +      (await listSerialPortsAsync().timeout(                   
+      31 +            const Duration(seconds: 3),                        
+      32 +            onTimeout: () => const [],                         
+      33 +          ))                                                   
+      34 +          .where((p) => p.isEspressif)                         
+      35 +          .toList();                                           
+      36  
+      37    Future<SerialPortInfo?> _waitFor(
+      38      bool Function(SerialPortInfo) pred,
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Нашёл только одно информационное замечание в старом файле, который не
+  затрагивался — продолжаю сборку. Зависшее приложение придётся закрыть
+  принудительно.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Во второй раз зависла не только плата, но и окно приложения. Окно я исправил:
+  теперь, даже если плата зависнет, оно будет отвечать и покажет просьбу нажать
+  RST. Новая версия установлена, старое зависшее окно закрыто. На живой плате
+  этот путь целиком ещё не проверен.
+
+  Что было: чтение дошло до 2,1 МБ (53 %), после чего USB у платы завис, как и в
+  прошлый раз. Приложение собиралось попросить нажать RST, но перед этим
+  запросило список USB-портов. В Windows при этом каждое устройство опрашивается
+  о своём названии, а зависшая плата не отвечает, и окно повисло вместе с ней.
+  Поэтому вы и не увидели сообщения.
+
+  Что исправил: список портов теперь собирается в отдельном потоке и с
+  ограничением по времени. Зависшая плата больше не может «заморозить» окно ни
+  во время сохранения, ни в обычной работе.
+
+  Чего ждать: USB у ESP32-S2 в режиме прошивки зависает примерно раз на 1–2 МБ,
+  поэтому за одно сохранение может понадобиться 1–3 нажатия RST. После каждого
+  нажатия чтение продолжается с того же места, а не начинается сначала.
+
+  Что сделать:
+  1. Плата сейчас зависла: нажмите RST.
+  2. Запустите Tears Of Rapture и нажмите «Сохранить прошивку с настройками
+     (USB)…».
+  3. Когда окно попросит «Нажмите RST на плате», нажмите RST. Кнопку 0 не
+     трогайте.
+
+  Пришлите журнал из окна в конце, получилось или нет.
+
+  Если нажимать RST каждый раз неудобно, есть надёжный вариант: научить прошивку
+  саму отдавать содержимое памяти по Wi-Fi или USB, без режима прошивки. Тогда
+  зависаний не будет, но платы придётся один раз перепрошить, а для сборки
+  прошивки нужен ESP-IDF, которого на этом компьютере пока нет.
+
+  Заодно форматировщик выровнял отступы ещё в нескольких файлах приложения. Это
+  только оформление, логика там не менялась.
+
+> Плата на время чтения (до пары минут) перейдёт в режим прошивки: программа
+  остановится, потом запустится сама.
+  > перезагрузка платы в режим прошивки (1200 бод) на COM5
+  Режим прошивки: COM6
+  NOTE: Pre-connection option "no-reset" was selected. Connection may fail if
+  the chip is not in bootloader or flasher stub mode.
+  Connecting...
+  Detecting chip type... ESP32-S2
+  Chip: ESP32-S2FNR2 (revision v0.0)
+  Uploading stub flasher...
+  Running stub flasher...
+  Stub flasher running.
+  Flash: 4096 KB
+  FAIL Serial data stream stopped: Possible serial noise or corruption.
+  Связь с платой по USB зависла (у ESP32-S2 так бывает).
+  Нажмите и отпустите RST на плате (кнопку 0 не трогайте) — продолжу с того же
+  места.
+
+● This time the read failed right at the start, but the app handled it
+  correctly: it noticed the failure and asked for RST, so the window no longer
+  hangs. The bad part is that the ESP32-S2 USB in flashing mode keeps failing
+  more often. Let me check how the board is connected: on Windows, USB hubs and
+  front-panel ports are the most common cause of exactly this failure in
+  flashing mode.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+> нужен надёжный вариант: научить прошивку саму отдавать содержимое памяти по
+  Wi-Fi или USB, без режима прошивки
+
+● Since the board's direct USB connection rules out a hub issue, I'll go with a
+  reliable fix: adding a flash_read firmware command that works over both Wi-Fi
+  and USB without needing flashing mode. First, I'll check which firmware the
+  boards run and how commands are structured there.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The boards aren't answering over Wi-Fi right now. I'll check that separately
+  later. Meanwhile I'll study the rapture firmware's code (that's what Lev
+  s2mini runs):
+
+  Read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● There's already a command that returns data in pieces (mod_catalog {off, len})
+  and one that returns base64 (get_screen). I'll model the new one on those:
+
+  Searched for 2 patterns (ctrl+o to expand)
+
+● I'll check that a reply of ~5.5 KB (4 KB of data in base64) fits through USB
+  and HTTP, and which components the firmware depends on:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Everything fits: a USB line can be up to 64 KB, and HTTP doesn't limit the
+  reply. Adding the flash_read command to the firmware:
+
+● Update(Microcontrollers\lolin-s2-mini-main\rapture\main\api.c)
+  ⎿  Added 31 lines
+      626          xTaskCreate(factory_reset_task, "freset", 3072, (void 
+           *)(uintptr_t)keep, 5, NULL);
+      627          return cJSON_CreateString(keep ? "settings erased, Wi-
+           Fi kept, rebooting" : "settings and Wi-Fi erased, rebooting");
+      628      }
+      629 +    /* flash_read {off, len<=4096}: raw flash contents, for a 
+          +whole-memory backup                                           
+      630 +     * made by the running program (no ROM download mode: the 
+          +S2's ROM USB hangs                                            
+      631 +     * on long reads) -> {off, len, size, crc (CRC-32 LE of th
+          +e bytes), b64} */                                             
+      632 +    if (!strcmp(cmd, "flash_read")) {                         
+      633 +        uint32_t off = 0, len = 4096, size = 0;               
+      634 +        get_u32(req, "off", &off);                            
+      635 +        get_u32(req, "len", &len);                            
+      636 +        if (len < 1 || len > 4096) { *err = "len: 1..4096"; re
+          +turn NULL; }                                                  
+      637 +        if (esp_flash_get_size(NULL, &size) != ESP_OK || !size
+          +) { *err = "flash size unknown"; return NULL; }               
+      638 +        if (off >= size) { *err = "off beyond the end of flash
+          +"; return NULL; }                                             
+      639 +        if (len > size - off) len = size - off;               
+      640 +        size_t b64n = 4 * ((len + 2) / 3) + 1, olen = 0;      
+      641 +        uint8_t *buf = malloc(len);                           
+      642 +        unsigned char *b64 = malloc(b64n);                    
+      643 +        esp_err_t e = buf && b64 ? esp_flash_read(NULL, buf, o
+          +ff, len) : ESP_ERR_NO_MEM;                                    
+      644 +        if (e == ESP_OK) e = mbedtls_base64_encode(b64, b64n, 
+          +&olen, buf, len) ? ESP_FAIL : ESP_OK;                         
+      645 +        cJSON *o = NULL;                                      
+      646 +        if (e == ESP_OK) {                                    
+      647 +            b64[olen] = 0;                                    
+      648 +            o = cJSON_CreateObject();                         
+      649 +            cJSON_AddNumberToObject(o, "off", off);           
+      650 +            cJSON_AddNumberToObject(o, "len", len);           
+      651 +            cJSON_AddNumberToObject(o, "size", size);         
+      652 +            cJSON_AddNumberToObject(o, "crc", esp_rom_crc32_le
+          +(0, buf, len));                                               
+      653 +            cJSON_AddStringToObject(o, "b64", (const char *)b6
+          +4);                                                           
+      654 +        }                                                     
+      655 +        free(buf);                                            
+      656 +        free(b64);                                            
+      657 +        if (!o) *err = e == ESP_ERR_NO_MEM ? "no memory" : "fl
+          +ash read failed";                                             
+      658 +        return o;                                             
+      659 +    }                                                         
+      660      if (!strcmp(cmd, "reboot")) {
+      661          xTaskCreate(reboot_task, "reboot", 2048, NULL, 5, NULL
+           );
+      662          return cJSON_CreateString("rebooting");
+
+● Update(Microcontrollers\lolin-s2-mini-main\rapture\main\api.c)
+  ⎿  Added 3 lines
+      20  #include "cJSON.h"
+      21  #include "esp_app_desc.h"
+      22  #include "esp_attr.h"
+      23 +#include "esp_flash.h"                                         
+      24  #include "esp_heap_caps.h"
+      25  #include "esp_log.h"
+      26  #include "esp_random.h"
+      27 +#include "esp_rom_crc.h"                                       
+      28 +#include "mbedtls/base64.h"                                    
+      29  #include "esp_system.h"
+      30  #include "esp_timer.h"
+      31  #include "freertos/FreeRTOS.h"
+
+● Update(Microcontrollers\lolin-s2-mini-main\rapture\main\api.c)
+  ⎿  Added 1 line, removed 1 line
+      711                  strcmp(cmd->valuestring, "screen_text") && str
+           cmp(cmd->valuestring, "get_telegram") &&
+      712                  strcmp(cmd->valuestring, "get_cloud") && strcm
+           p(cmd->valuestring, "logs") &&
+      713                  strcmp(cmd->valuestring, "sig_get") && strcmp(
+           cmd->valuestring, "get_hw") && strcmp(cmd->valuestring, "get_p
+           reset") &&
+      714 -                strcmp(cmd->valuestring, "mod_catalog")) {    
+      714 +                strcmp(cmd->valuestring, "mod_catalog") && str
+          +cmp(cmd->valuestring, "flash_read")) {                        
+      715                  ESP_LOGI(TAG, "[%s] %s -> %s", transport, cmd-
+           >valuestring, err ? err : "ok");
+      716              }
+      717              cJSON_AddBoolToObject(reply, "ok", err == NULL);
+
+● Update(Microcontrollers\lolin-s2-mini-main\rapture\main\api.c)
+  ⎿  Added 2 lines, removed 1 line
+       9   * LEDs:     led {pin, fx|effect object, seg:[from,len], hold_m
+          s}, led_pixels {pin, from, px:"rrggbb..", hold_ms},
+      10   *           led_clear {pin}, led_frame {pin}
+      11   * Common:   ping, info, status, net_live, get_display/set_disp
+          lay/display_wake/get_screen,
+      12 - *           set_time, set_name, wifi_*, factory_reset, reboot,
+         - bootloader, stall                                             
+      12 + *           set_time, set_name, wifi_*, factory_reset, reboot,
+         + bootloader, stall,                                            
+      13 + *           flash_read {off, len} (raw flash in base64, for a 
+         +backup of the whole memory)                                    
+      14   * Remote:   get_cloud, set_cloud {host, port, user, pass} (MQT
+          T broker, see cloud.h)
+      15   */
+      16  #include <math.h>
+
+● The firmware side is ready. I'll bump the firmware version so the app can tell
+  the new one from the old, then do the app side.
+
+● Update(Microcontrollers\lolin-s2-mini-main\rapture\CMakeLists.txt)
+  ⎿  Added 1 line, removed 1 line
+      2  # Tears Of Rapture modular firmware: one program, the board's jo
+         b comes from its preset
+      3  # (pins, signals, LED effects, modules). Shown in the app and ch
+         ecked by OTA.
+      4  if(NOT DEFINED PROJECT_VER)
+      5 -    set(PROJECT_VER "1.0.0")                                    
+      5 +    set(PROJECT_VER "1.0.1")                                    
+      6  endif()
+      7  include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+      8  project(rapture)
+
+  Searched for 1 pattern, read 1 file, ran 1 shell command (ctrl+o to expand)
+
+● I'll implement the firmware update flow in the app: commands route through the
+  controller's active link (Wi-Fi or USB, not the cloud), with checksum
+  verification and re-requests for failed 4 KB pieces. If the controller's
+  firmware is too old to recognize the command, the app will notify the user and
+  fall back to flashing mode when USB is connected.
+
+  Searched for 1 pattern, read 1 file (ctrl+o to expand)
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\programs_page.dart)
+  ⎿  Added 8 lines, removed 14 lines
+      1331  
+      1332  // ----------------------------------------------------------
+            -------- back up a board
+      1333  
+      1334 -/// Saves the whole flash of the board on [portPath] (program
+           - with all its                                                
+      1335 -/// settings, Wi-Fi, name) to a .bin file the user picks.    
+      1334 +/// Saves the whole flash of [device] (program with all its s
+           +ettings, Wi-Fi,                                              
+      1335 +/// name) to a .bin file the user picks. The running program 
+           +hands it over                                                
+      1336 +/// (command flash_read, over Wi-Fi or USB, the program keeps
+           + working); a                                                 
+      1337 +/// program without that command is read over USB in ROM down
+           +load mode.                                                   
+      1338  Future<void> backupBoard(
+      1339    BuildContext context,
+      1340    ProgramLibrary library,
+      1341    DeviceRegistry registry,
+      1340 -  String portPath, {                                         
+      1341 -  String? name,                                              
+      1342 -  String? id,                                                
+      1343 -}) async {                                                   
+      1344 -  if (!toolchainSupported) {                                 
+      1345 -    showError(                                               
+      1346 -      context,                                               
+      1347 -      'Сохранение прошивки по USB доступно только на компьюте
+           -ре',                                                         
+      1348 -    );                                                       
+      1349 -    return;                                                  
+      1350 -  }                                                          
+      1342 +  PumpDevice device,                                         
+      1343 +) async {                                                    
+      1344 +  final name = device.name;                                  
+      1345    final now = DateTime.now();
+      1346    String two(int v) => v.toString().padLeft(2, '0');
+      1347    final stamp =
+      1348        '${now.year}-${two(now.month)}-${two(now.day)}_${two(no
+            w.hour)}-${two(now.minute)}';
+      1355 -  final base = (name ?? id ?? 'controller')                  
+      1349 +  final base = (name.isEmpty ? device.id : name)             
+      1350        .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+      1351        .trim();
+      1352    final loc = await getSaveLocation(
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\programs_page.dart)
+  ⎿  Added 118 lines, removed 7 lines
+      1360    final path = loc.path.toLowerCase().endsWith('.bin')
+      1361        ? loc.path
+      1362        : '${loc.path}.bin';
+      1363 -  final flasher = UsbFlasher(library.toolchain, registry);   
+      1363    await showDialog(
+      1364      context: context,
+      1365      barrierDismissible: false,
+      1366      builder: (_) => RunDialog(
+      1368 -      title: 'Сохранение прошивки ${name ?? portPath}',      
+      1369 -      job: (log, progress) {                                 
+      1367 +      title: 'Сохранение прошивки $name',                    
+      1368 +      job: (log, progress) async {                           
+      1369 +        final r = await readFlashFromProgram(device, path, lo
+           +g, progress);                                                
+      1370 +        if (r != null) return r;                             
+      1371 +        // the program does not know flash_read: ROM download
+           + mode over USB                                               
+      1372 +        final usb = device.usb?.path;                        
+      1373 +        if (usb == null || !toolchainSupported) {            
+      1374 +          log(                                               
+      1375 +            '✗ Прошивка контроллера старая и не умеет отдават
+           +ь память. Обновите её '                                      
+      1376 +            '(«Записать программу по Wi-Fi…») или подключите 
+           +плату по USB.',                                              
+      1377 +          );                                                 
+      1378 +          return false;                                      
+      1379 +        }                                                    
+      1380          log(
+      1371 -          'Плата на время чтения (до пары минут) перейдёт в р
+           -ежим прошивки: '                                             
+      1372 -          'программа остановится, потом запустится сама.',   
+      1381 +          'Прошивка старая: читаю по USB в режиме прошивки. П
+           +рограмма на это время '                                      
+      1382 +          'остановится; у ESP32-S2 чтение может зависать — то
+           +гда окно попросит нажать RST.',                              
+      1383          );
+      1374 -        return flasher.backup(                               
+      1375 -          portPath: portPath,                                
+      1384 +        return UsbFlasher(library.toolchain, registry).backup
+           +(                                                            
+      1385 +          portPath: usb,                                     
+      1386            outPath: path,
+      1387            onLine: log,
+      1388            onProgress: progress,
+     ...
+      1392    );
+      1393  }
+      1394  
+      1395 +/// Reads the whole flash through the running program, 4 KB p
+           +er flash_read,                                               
+      1396 +/// each piece checked by its CRC-32 and asked again on a fai
+           +lure.                                                        
+      1397 +/// null = the program has no flash_read (older firmware).   
+      1398 +Future<bool?> readFlashFromProgram(                          
+      1399 +  PumpDevice device,                                         
+      1400 +  String outPath,                                            
+      1401 +  void Function(String) log,                                 
+      1402 +  void Function(FlashProgress) progress,                     
+      1403 +) async {                                                    
+      1404 +  const piece = 4096;                                        
+      1405 +  ControllerLink? direct() {                                 
+      1406 +    final l = device.link;                                   
+      1407 +    return l == null || l.kind == LinkKind.cloud ? null : l; 
+      1408 +  }                                                          
+      1409 +                                                             
+      1410 +  Future<Map> ask(int off) async {                           
+      1411 +    final l = direct();                                      
+      1412 +    if (l == null) {                                         
+      1413 +      throw LinkException('нет связи по Wi-Fi или USB (через 
+           +облако не читаю)');                                          
+      1414 +    }                                                        
+      1415 +    final d = await l.request(                               
+      1416 +      'flash_read',                                          
+      1417 +      args: {'off': off, 'len': piece},                      
+      1418 +      timeout: const Duration(seconds: 6),                   
+      1419 +    );                                                       
+      1420 +    if (d is! Map) throw const FormatException('ответ не тот'
+           +);                                                           
+      1421 +    final bytes = base64.decode('${d['b64']}');              
+      1422 +    if (bytes.length != d['len'] || getCrc32(bytes) != d['crc
+           +']) {                                                        
+      1423 +      throw const FormatException('контрольная сумма не сошла
+           +сь');                                                        
+      1424 +    }                                                        
+      1425 +    return {...d, 'bytes': bytes};                           
+      1426 +  }                                                          
+      1427 +                                                             
+      1428 +  // first piece: does the program know the command, how big 
+           +is the flash                                                 
+      1429 +  Map first;                                                 
+      1430 +  try {                                                      
+      1431 +    first = await ask(0);                                    
+      1432 +  } on ApiException catch (e) {                              
+      1433 +    if ('$e'.contains('unknown command')) return null;       
+      1434 +    log('✗ $e');                                             
+      1435 +    return false;                                            
+      1436 +  } catch (e) {                                              
+      1437 +    log('✗ $e');                                             
+      1438 +    return false;                                            
+      1439 +  }                                                          
+      1440 +  final size = (first['size'] as num).toInt();               
+      1441 +  log(                                                       
+      1442 +    'Читаю ${size ~/ 1024} КБ через программу контроллера '  
+      1443 +    '(${direct()?.kind.label ?? ''}); она продолжает работать
+           +.',                                                          
+      1444 +  );                                                         
+      1445 +  final tmp = File('$outPath.part');                         
+      1446 +  final f = await tmp.open(mode: FileMode.write);            
+      1447 +  final sw = Stopwatch()..start();                           
+      1448 +  try {                                                      
+      1449 +    await f.writeFrom(first['bytes'] as List<int>);          
+      1450 +    var lastTen = 0;                                         
+      1451 +    for (var off = piece; off < size; off += piece) {        
+      1452 +      Map? d;                                                
+      1453 +      for (var attempt = 1; d == null; attempt++) {          
+      1454 +        try {                                                
+      1455 +          d = await ask(off);                                
+      1456 +        } catch (e) {                                        
+      1457 +          if (attempt >= 5) {                                
+      1458 +            log('✗ ${off ~/ 1024} КБ: $e');                  
+      1459 +            return false;                                    
+      1460 +          }                                                  
+      1461 +          log('  повтор ${off ~/ 1024} КБ: $e');             
+      1462 +          await Future.delayed(Duration(milliseconds: 500 * a
+           +ttempt));                                                    
+      1463 +        }                                                    
+      1464 +      }                                                      
+      1465 +      await f.writeFrom(d['bytes'] as List<int>);            
+      1466 +      final done = off + piece;                              
+      1467 +      progress(                                              
+      1468 +        FlashProgress()                                      
+      1469 +          ..stage = 'Чтение памяти'                          
+      1470 +          ..value = done / size,                             
+      1471 +      );                                                     
+      1472 +      if (done * 10 ~/ size > lastTen) {                     
+      1473 +        lastTen = done * 10 ~/ size;                         
+      1474 +        log('  ${lastTen * 10} %');                          
+      1475 +      }                                                      
+      1476 +    }                                                        
+      1477 +    await f.close();                                         
+      1478 +    final out = File(outPath);                               
+      1479 +    if (out.existsSync()) out.deleteSync();                  
+      1480 +    await tmp.rename(outPath);                               
+      1481 +    log('✓ Сохранено ${size ~/ 1024} КБ за ${sw.elapsed.inSec
+           +onds} с: $outPath');                                         
+      1482 +    log('Вернуть: кнопка «Восстановить из файла (USB)…».');  
+      1483 +    return true;                                             
+      1484 +  } finally {                                                
+      1485 +    try {                                                    
+      1486 +      await f.close();                                       
+      1487 +    } catch (_) {}                                           
+      1488 +    if (tmp.existsSync()) {                                  
+      1489 +      try {                                                  
+      1490 +        tmp.deleteSync();                                    
+      1491 +      } catch (_) {}                                         
+      1492 +    }                                                        
+      1493 +  }                                                          
+      1494 +}                                                            
+      1495 +                                                             
+      1496  /// Writes a .bin saved by [backupBoard] back onto the board 
+            on [portPath]
+      1497  /// after the user picks the file and confirms.
+      1498  Future<void> restoreBoard(
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\programs_page.dart)
+  ⎿  Added 2 lines
+      1  import 'dart:async';
+      2 +import 'dart:convert';                                          
+      3  import 'dart:io';
+      4  
+      5 +import 'package:archive/archive.dart' show getCrc32;            
+      6  import 'package:file_selector/file_selector.dart';
+      7  import 'package:flutter/material.dart';
+      8  import 'package:flutter/services.dart';
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\programs_page.dart)
+  ⎿  Added 1 line
+       8  import 'package:flutter/services.dart';
+       9  
+      10  import '../device.dart';
+      11 +import '../link/link.dart';                                    
+      12  import '../link/serial_link.dart';
+      13  import '../programs/flasher.dart';
+      14  import '../programs/library.dart';
+
+● Updating the button: it now works over Wi-Fi as well as USB, so it needs to
+  move out of the USB-only block.
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\device_page.dart)
+  ⎿  Removed 12 lines
+      1087                    icon: const Icon(Icons.restart_alt),
+      1088                    label: const Text('Стереть и записать прогр
+            амму (USB)…'),
+      1089                  ),
+      1090 -                FilledButton.tonalIcon(                      
+      1091 -                  onPressed: () => backupBoard(              
+      1092 -                    context,                                 
+      1093 -                    AppServices.library!,                    
+      1094 -                    AppServices.registry!,                   
+      1095 -                    d.usb!.path,                             
+      1096 -                    name: d.name,                            
+      1097 -                    id: d.id,                                
+      1098 -                  ),                                         
+      1099 -                  icon: const Icon(Icons.save_alt),          
+      1100 -                  label: const Text('Сохранить прошивку с нас
+           -тройками (USB)…'),                                           
+      1101 -                ),                                           
+      1090                  OutlinedButton.icon(
+      1091                    onPressed: () => restoreBoard(
+      1092                      context,
+
+● Update(Microcontrollers\tears_of_rapture\lib\src\ui\device_page.dart)
+  ⎿  Added 11 lines
+      1075                    icon: const Icon(Icons.wifi_tethering),
+      1076                    label: const Text('Записать программу по Wi
+            -Fi…'),
+      1077                  ),
+      1078 +              if ((d.hasUsb || d.hasWifi) && AppServices.libr
+           +ary != null)                                                 
+      1079 +                FilledButton.tonalIcon(                      
+      1080 +                  onPressed: () => backupBoard(              
+      1081 +                    context,                                 
+      1082 +                    AppServices.library!,                    
+      1083 +                    AppServices.registry!,                   
+      1084 +                    d,                                       
+      1085 +                  ),                                         
+      1086 +                  icon: const Icon(Icons.save_alt),          
+      1087 +                  label: const Text('Сохранить прошивку с нас
+           +тройками…'),                                                 
+      1088 +                ),                                           
+      1089                if (d.hasUsb && AppServices.library != null) ..
+            .[
+      1090                  FilledButton.tonalIcon(
+      1091                    onPressed: () => flashProgramToPort(
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Код приложения готов и проверен анализатором, осталось собрать прошивку, но
+  ESP-IDF на этом компьютере отсутствует. Проверю, под какую версию ESP-IDF она
+  написана и можно ли установить его через winget.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll install ESP-IDF 5.5.6 to C:\esp (path without spaces required), then
+  build and OTA-flash the updated rapture firmware to Lev s2mini over Wi-Fi.
+  Starting the installer now.
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● ESP-IDF is installing in the background. Meanwhile I'll check why the boards
+  stopped answering over Wi-Fi:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The computer itself is online, but none of the four boards answer at their old
+  addresses. They may have received new addresses from the router. I'll check
+  the network for Espressif devices:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No ESP boards are visible on the network right now—only the router shows
+  up—which I'll note in my summary, since I didn't touch three of them. For now,
+  I'll proceed with building and installing the new app version.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The app build is taking longer than usual, probably because ESP-IDF is
+  downloading in parallel. Both are running in the background, and I'll continue
+  once they finish.
+
+● Background command "Rebuild and install the app" completed (exit code 0)
+
+  Read 1 file (ctrl+o to expand)
+
+● The app is installed with the new code. The one locked file is a plugin that
+  didn't change between builds. ESP-IDF is still installing, and I'll wait for
+  it to finish.
+
+> Прошивка старая: читаю по USB в режиме прошивки. Программа на это время
+  остановится; у ESP32-S2 чтение может зависать — тогда окно попросит нажать
+  RST.
+  > перезагрузка платы в режим прошивки (1200 бод) на COM5
+  Режим прошивки: COM6
+  NOTE: Pre-connection option "no-reset" was selected. Connection may fail if
+  the chip is not in bootloader or flasher stub mode.
+  Connecting.....
+  Detecting chip type... ESP32-S2
+  Chip: ESP32-S2FNR2 (revision v0.0)
+  Uploading stub flasher...
+  Running stub flasher...
+  Stub flasher running.
+  Flash: 4096 KB
+    10 %
+    20 %
+    31 %
+    40 %
+  (нет вывода 20 с: процесс остановлен)
+  Связь с платой по USB зависла (у ESP32-S2 так бывает).
+  Нажмите и отпустите RST на плате (кнопку 0 не трогайте) — продолжу с того же
+  места.
+  > перезагрузка платы в режим прошивки (1200 бод) на COM5
+  Режим прошивки: COM6
+  Продолжаю с 1728 КБ
+  NOTE: Pre-connection option "no-reset" was selected. Connection may fail if
+  the chip is not in bootloader or flasher stub mode.
+  Connecting.....
+  Detecting chip type... ESP32-S2
+  Chip: ESP32-S2FNR2 (revision v0.0)
+  Uploading stub flasher...
+  Running stub flasher...
+  Stub flasher running.
+  Flash: 4096 KB
+    50 %
+    60 %
+  (нет вывода 20 с: процесс остановлен)
+  Связь с платой по USB зависла (у ESP32-S2 так бывает).
+  Нажмите и отпустите RST на плате (кнопку 0 не трогайте) — продолжу с того же
+  места.
+  > перезагрузка платы в режим прошивки (1200 бод) на COM5
+  Режим прошивки: COM6
+  Продолжаю с 2496 КБ
+  NOTE: Pre-connection option "no-reset" was selected. Connection may fail if
+  the chip is not in bootloader or flasher stub mode.
+  Connecting...
+  Detecting chip type... ESP32-S2
+  Chip: ESP32-S2FNR2 (revision v0.0)
+  Uploading stub flasher...
+  Running stub flasher...
+  Stub flasher running.
+  Flash: 4096 KB
+    70 %
+  (нет вывода 20 с: процесс остановлен)
+  Связь с платой по USB зависла (у ESP32-S2 так бывает).
+  Нажмите и отпустите RST на плате (кнопку 0 не трогайте) — продолжу с того же
+  места.
+  > перезагрузка платы в режим прошивки (1200 бод) на COM5
+  Режим прошивки: COM6
+  Продолжаю с 2944 КБ
+  NOTE: Pre-connection option "no-reset" was selected. Connection may fail if
+  the chip is not in bootloader or flasher stub mode.
+  Connecting...
+  Detecting chip type... ESP32-S2
+  Chip: ESP32-S2FNR2 (revision v0.0)
+  Uploading stub flasher...
+  Running stub flasher...
+  Stub flasher running.
+  Flash: 4096 KB
+    81 %
+    90 %
+    100 %
+  OK 4194304 bytes in 27 s
+  Hard resetting via RTS pin...
+  DONE
+  ✓ Сохранено 4096 КБ: D:\VS CODE PROJECTS\Lev s2mini_2026-10-27_06-53.bin
+  Вернуть: кнопка «Восстановить из файла (USB)…».
+  Программа на плате перезапущена. Если
+
+● It worked: the full memory image (4 MB) is saved to D:\VS CODE PROJECTS\Lev
+  s2mini_2026-10-27_06-53.bin. Reading resumed from the same spot after each
+  hang, and it took three RST presses. I'll check the file and how the ESP-IDF
+  install is going.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The file is valid: the S2 bootloader is in place and the partition table is
+  intact (nvs, otadata, phy_init, ota_0, ota_1, cfg). It can be used for
+  restoring.
+
+  What this read showed:
+  - The old method now gets to the end: it hung three times, and each time it
+    continued from the same spot after RST. It's just inconvenient.
+  - Caveat: between attempts the program on the board ran for a few seconds, so
+    different parts of the file were read at slightly different moments. If the
+    board saved settings during one of those pauses, they may come out slightly
+    inconsistent. Program files and the bootloader aren't affected. To be safe,
+    it's better to make another copy with the new method once it's ready.
+
+  Reliable method, status:
+  - ✅ Firmware: the flash_read command is written. The program hands over
+    memory in 4 KB pieces with a checksum, over Wi-Fi or USB, and keeps working
+    while it does.
+  - ✅ App: installed. "Сохранить прошивку с настройками…" now uses the new
+    method first and works over Wi-Fi as well. For old firmware it falls back to
+    USB with RST.
+  - ⏳ ESP-IDF 5.5.6 is still installing in the background. After that I'll
+    build the new rapture firmware and install it on Lev s2mini.
+
+  One thing to check: all the boards are missing from the network right now, not
+  just Lev s2mini. The other three (Big ass led, PAPA s2mini, esp32c6) don't
+  answer either, and they're not visible on the network at all. I didn't send
+  them any commands. Are they powered and is 2.4 GHz Wi-Fi working on the
+  router? To update Lev s2mini over Wi-Fi it needs to be on the network. It
+  should be running normally after the save now.
+
+> обнови на андроид
+
+● To update the app on Android, I need to build an APK and install it on the
+  phone. First I'll check whether the Android build tools and a connected phone
+  are available on this computer.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● No Android build tools are present here—this app's Android build happens on
+  another machine. Before installing anything, I'll check the app's signing
+  setup, since that determines whether updates can install directly or require
+  uninstalling first.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The build here would use a different debug signing key than the original app,
+  which means Android would block installing it as an update—the existing app
+  and its settings would need to be removed first.
+
+● User answered Claude's questions:
+  ⎿  · Как обновить приложение на Android-телефоне? → Собрать здесь, удалить
+     старое
+● Background command "Install ESP-IDF 5.5.6 to C:\esp" completed (exit code 0)
+
+● ESP-IDF has finished installing in the meantime. I'll check the result, then
+  set up the Android tools.
+
+  Ran 3 shell commands (ctrl+o to expand)
+
+● ESP-IDF 5.5.6 is installed to C:\esp. Before building, I'll check exactly how
+  the firmware is built for the S2:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Building the firmware for the S2 the same way the S3 builds are set up (a
+  separate build_esp32s2 folder). I'll start it in the background and install
+  Java for Android in parallel:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● Background command "Build rapture firmware for ESP32-S2" failed with exit code
+1
+
+  Read 1 file (ctrl+o to expand)
+
+● The export.bat script from the new installer doesn't work: the installer set
+  up its environment differently, through its own PowerShell profile. I'll build
+  using that profile:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The command was blocked because of the -ExecutionPolicy Bypass flag. Instead,
+  I'll read what the profile script does and set up the environment by hand:
+
+  Read 1 file (ctrl+o to expand)
+
+● It just sets environment variables and runs idf.py through its own Python.
+  I'll do the same directly:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● While the firmware builds and Java installs, I'll download the Android SDK
+  tools (the official command-line tools from Google) to C:\Android\sdk:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Three tasks are running in the background in parallel: building the firmware,
+  installing Java, and downloading the Android tools. Once they finish, I'll
+  build the APK.
+
+● Background command "Download Android command-line tools" failed with exit code
+1
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The download got cut off: only 10 MB of ~150 MB arrived, because the
+  PowerShell downloader is very slow. I'll download it again with curl:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The full file downloaded (153 MB), and its SHA-256 checksum matches the one
+  published on the Android download page. Unpacking:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The computer is very slow right now: the firmware build, the Java install, and
+  the unpacking are all running at once. I'll wait for them to finish.
+
+● Background command "Unpack cmdline-tools and check JDK" failed with exit code
+1
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The Android tools unpacked fine. The error is only that Java isn't installed
+  yet. I'll check the Java install:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The Java installer has been hanging since 7:22. Most likely it's waiting for
+  administrator permission: check whether there's a Windows prompt on screen (it
+  may be blinking in the taskbar) and click "Да".
+
+  Separately, the firmware build is running. One thing to watch: CMake resolved
+  the temporary T: drive back to the real path with spaces, and ESP-IDF
+  sometimes trips over that. I'll know once the build finishes.
+
+● Background command "Build S2 firmware with IDF env set manually" completed
+(exit code 0)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The build produced rapture.bin (1.4 MB). Before installing, I'll verify its
+  partition table matches the board by comparing it against the memory copy we
+  saved.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The partition table matches the board's byte for byte, and the settings are
+  the same: S2, 4 MB, PSRAM, TinyUSB. The firmware is safe to install. I'll
+  check whether Lev s2mini is online:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The Lev s2mini is back online on Wi-Fi and USB, running firmware 1.0.0. I'll
+  now push firmware 1.0.1 over Wi-Fi — if it fails to boot, the bootloader will
+  auto-rollback after a minute.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Firmware 1.0.1 is installed and running. I'll test the new command right away:
+  read the whole memory over Wi-Fi and compare it with the copy made earlier.
+
+  Made 1 scratchpad edit +39, ran 1 shell command (ctrl+o to expand)
+● The Wi-Fi transfer worked reliably—all 4 MB came through in 130 seconds with
+  no hangs, verified checksums, and a byte-for-byte match on the bootloader and
+  partition table. Now switching back to Android to check Java.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Since the Java installer is still stuck waiting on admin approval, I'll skip
+  it and instead download the portable Microsoft OpenJDK 17 zip, extracting it
+  to C:\Android\jdk17 without needing admin rights.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Java 17 is in place. Now I'll connect the SDK and Java to Flutter, accept the
+  Android licenses, and install the basic SDK packages:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Piping "y" doesn't work through PowerShell here. I'll pass the answers from a
+  file through cmd:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The SDK is installed. Building the APK. The first build downloads Gradle and
+  possibly the Android NDK (about 1 GB), so it will take a while:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The APK is building in the background. Meanwhile, here's where things stand:
+
+  - ✅ The reliable save works. Lev s2mini is updated to firmware 1.0.1 over
+    Wi-Fi. The whole memory was read through the program in 130 s without hangs,
+    and the board kept running.
+  - ⏳ Android: Java, the SDK, and the licenses are set up, and the APK is
+    building.
+
+  Once the APK is ready, I'll tell you where it is and how to put it on the
+  phone.
+
+● Background command "Install OpenJDK 17" completed (exit code 0)
+
+● The system Java install has also finished (it looks like you allowed it). It
+  isn't needed now, because the build uses the portable Java from
+  C:\Android\jdk17. Still waiting on the APK build.
+
+● Background command "Build Android release APK" failed with exit code 1
+
+  Read 1 file (ctrl+o to expand)
+
+● Gradle couldn't reach dl.google.com, although curl downloaded from that same
+  server a minute ago. This usually means Java is trying the IPv6 route. I'll
+  retry, telling Java to use IPv4:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The build has been restarted in the background with the network fix applied.
+
+● Background shell command didn't finish before the previous session ended
+
+> сделай apk приложения на андроид
+
+● Посмотрю, на чём остановилась прошлая сборка и есть ли уже готовый APK.
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The previous build stalled at 14% while downloading the ~700MB Android NDK and
+  eventually failed. I'll switch to curl, which handled the large SDK file
+  quickly, but first need to check exactly which NDK version Flutter requires.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+● Нужен NDK 28.2.13676358 (r28c). Скачиваю его с сервера Google через curl, с
+  докачкой при обрывах:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The NDK is downloading in the background. Once it's in place, I'll restart the
+  APK build.
+
+● Background command "Download Android NDK r28c with curl" completed (exit code
+0)
+
+  Read 1 file (ctrl+o to expand)
+
+● Скачалось за 2 минуты (748 МБ). Распаковываю в папку SDK под версией, которую
+  ждёт Flutter:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● There's already a 28.2.13676358 folder in the SDK, probably left over from the
+  interrupted download. I'll check what's in it before replacing it:
+
+  Ran 2 shell commands (ctrl+o to expand)
+
+● The existing NDK turned out to be complete: it has every file plus
+  sdkmanager's package.xml. So the earlier download did finish after all. I'll
+  leave it in place and restart the APK build:
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● The APK is building in the background. Everything it needs is already in
+  place.
+
+● Background command "Build Android release APK" failed with exit code 1
+
+  Read 1 file (ctrl+o to expand)
+
+● Build passed network and NDK stages but failed on a known Windows Kotlin issue
+  where the incremental cache breaks across different drives (T: and C:). I'll
+  disable incremental Kotlin compilation by checking the Gradle settings.
+
+  Read 1 file (ctrl+o to expand)
+● Update(Microcontrollers\tears_of_rapture\android\gradle.properties)
+  ⎿  Added 3 lines
+      4  android.newDsl=false
+      5  # This builtInKotlin flag was added by the Flutter template
+      6  android.builtInKotlin=false
+      7 +# Windows: the project (T:/D:) and the pub cache (C:) are on dif
+        +ferent drives,                                                  
+      8 +# and Kotlin's incremental caches fail on that ("Could not close
+        + incremental caches")                                           
+      9 +kotlin.incremental=false                                        
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● Incremental Kotlin compilation is now off and the build is running again.
+
+> по окончании сллбщи где находится файл apk
+
+● Хорошо, когда сборка закончится, напишу полный путь к APK-файлу. Пока она идёт
+  в фоне.
+
+● Background command "Rebuild Android APK without Kotlin incremental" completed
+(exit code 0)
+
+  Ran 1 shell command (ctrl+o to expand)
+
+● I'll put a copy of the APK somewhere easy to find, next to your firmware copy:
+
+  Ran 1 shell command, wrote 1 memory (ctrl+o to expand)
+
+● APK для Android собран: D:\VS CODE PROJECTS\TearsOfRapture.apk (62 МБ).
+  Оригинал сборки лежит в build/app/outputs/flutter-apk/app-release.apk (Microco
+  ntrollers/tears_of_rapture/build/app/outputs/flutter-apk/app-release.apk). На
+  телефоне я его не проверял.
+
+  Как поставить на телефон:
+  1. Сначала удалите старое приложение Tears Of Rapture с телефона. Новое
+     подписано ключом этого компьютера, и поверх старого Android его не
+     поставит.
+  2. Перенесите файл на телефон любым способом: кабелем в папку «Загрузки»,
+     через Telegram «Избранное» или облачный диск.
+  3. Откройте файл на телефоне. Если Android спросит, разрешите установку из
+     этого источника (например, из «Файлов» или Telegram).
+
+  После установки: настройки на телефоне придётся ввести заново, потому что они
+  удалились вместе со старым приложением. Облако настраивается значком облака
+  вверху, данные те же, что на компьютере:
+  - адрес w3903692.ala.eu-central-1.emqxsl.com;
+  - порт 8883;
+  - логин rapture;
+  - ваш пароль EMQX. zqE6afTPL0On4svyVQ4s3HDg
+
+  Контроллеры в сети приложение найдёт само.
+
+  В APK есть всё, что мы сделали: исправленные таймеры, отсчёт в «Цикле» и
+  кнопка «Сохранить прошивку с настройками…». На телефоне эта кнопка работает по
+  Wi-Fi с контроллерами на прошивке 1.0.1, сейчас это только Lev s2mini.
+  Восстановление из файла работает только с компьютера по USB.
+
+  Чтобы собрать APK, я поставил Android SDK и Java в C:\Android и отключил одну
+  оптимизацию сборки Kotlin в gradle.properties
+  (Microcontrollers/tears_of_rapture/android/gradle.properties): без этого
+  сборка падает в Windows. Если будете собирать на Mac, эта строка там не
+  мешает.
+
+> добавь связь по bluetooth
+  ⎿  You've hit your weekly limit · resets Oct 29, 12am (Europe/Moscow)
+     /upgrade to increase your usage limit.

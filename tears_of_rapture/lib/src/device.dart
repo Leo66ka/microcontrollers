@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 
 import 'firmware.dart';
 import 'hw_models.dart';
+import 'link/ble_link.dart';
 import 'link/http_link.dart';
 import 'link/link.dart';
 import 'link/serial_link.dart';
@@ -52,7 +53,11 @@ class PumpDevice extends ChangeNotifier {
   SerialLink? _usb;
   ControllerLink? _wifi;
   ControllerLink? _cloud; // through the MQTT broker, from anywhere
+  BleLink? _ble; // Bluetooth LE (S3, C3, C6), close by, no network needed
   StreamSubscription<String>? _usbLogSub;
+
+  /// Last time a Bluetooth scan saw this board (null: never, e.g. an S2).
+  DateTime? bleSeen;
 
   /// Which transport the user wants; falls back to the other one.
   LinkKind preferred = LinkKind.usb;
@@ -78,20 +83,31 @@ class PumpDevice extends ChangeNotifier {
   bool get hasUsb => _usb?.isOpen == true;
   bool get hasWifi => _wifi?.isOpen == true;
   bool get hasCloud => _cloud?.isOpen == true;
+  bool get hasBle => _ble?.isOpen == true;
   bool get viaCloud => link?.kind == LinkKind.cloud;
+  bool get viaBle => link?.kind == LinkKind.ble;
+
+  /// Seen by a Bluetooth scan in the last two minutes (or connected now).
+  bool get bleNearby =>
+      hasBle ||
+      (bleSeen != null &&
+          DateTime.now().difference(bleSeen!) < const Duration(minutes: 2));
 
   ControllerLink? get link {
     if (preferred == LinkKind.usb && hasUsb) return _usb;
     if (preferred == LinkKind.wifi && hasWifi) return _wifi;
+    if (preferred == LinkKind.ble && hasBle) return _ble;
     if (preferred == LinkKind.cloud && hasCloud) return _cloud;
     if (hasUsb) return _usb;
     if (hasWifi) return _wifi;
+    if (hasBle) return _ble;
     return hasCloud ? _cloud : null; // only when not reachable directly
   }
 
   bool get online =>
       lastOk != null &&
-      DateTime.now().difference(lastOk!) < Duration(seconds: viaCloud ? 25 : 4);
+      DateTime.now().difference(lastOk!) <
+          Duration(seconds: viaCloud ? 25 : (viaBle ? 10 : 4));
 
   // ------------------------------------------------------------ links
 
@@ -132,6 +148,32 @@ class PumpDevice extends ChangeNotifier {
     _cloud = l;
     addAppLog('Интернет: доступен через облако');
     _ensurePolling();
+    notifyListeners();
+  }
+
+  void attachBle(BleLink l) {
+    if (identical(_ble, l)) return;
+    _ble?.close();
+    _ble = l;
+    bleSeen = DateTime.now();
+    l.onClosed.then((_) {
+      if (identical(_ble, l)) {
+        _ble = null;
+        addAppLog('Bluetooth отключён');
+        notifyListeners();
+      }
+    });
+    addAppLog('Bluetooth подключён');
+    _syncTime(l);
+    _ensurePolling();
+    notifyListeners();
+  }
+
+  void dropBle() {
+    final l = _ble;
+    if (l == null) return;
+    _ble = null;
+    l.close();
     notifyListeners();
   }
 
@@ -190,9 +232,15 @@ class PumpDevice extends ChangeNotifier {
     _tick++;
     final fast = _focus > 0;
     // Local: 0.5 s on the detail page, 2 s in the list.
+    // Bluetooth: 1 s and 4 s (a slower radio, shared with Wi-Fi on the board).
     // Internet: 2 s and 10 s (the broker's free traffic is limited).
     final cloud = viaCloud;
-    if (_tick % (cloud ? (fast ? 4 : 20) : (fast ? 1 : 4)) != 0) return;
+    final every = cloud
+        ? (fast ? 4 : 20)
+        : viaBle
+        ? (fast ? 2 : 8)
+        : (fast ? 1 : 4);
+    if (_tick % every != 0) return;
     if (_busy || link == null) return;
     _busy = true;
     try {
@@ -912,6 +960,7 @@ class PumpDevice extends ChangeNotifier {
     _usbLogSub?.cancel();
     _usb?.close();
     _wifi?.close();
+    _ble?.close();
     _cloud?.close();
     super.dispose();
   }

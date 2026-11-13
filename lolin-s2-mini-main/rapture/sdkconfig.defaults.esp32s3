@@ -3,3 +3,37 @@
 #   (or ./flash.sh s3)
 # Our TinyUSB port takes the USB pins: no console on the USB-Serial-JTAG.
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# Bluetooth LE link to the app (main/ble.c): NimBLE, peripheral only, one
+# connection, no pairing, legacy advertising; small, the app slot is 1.5 MB
+CONFIG_BT_ENABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=n
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=n
+CONFIG_BT_NIMBLE_SECURITY_ENABLE=n
+CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT=n
+CONFIG_BT_NIMBLE_GATT_CLIENT=n
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=512
+CONFIG_BT_NIMBLE_LOG_LEVEL_ERROR=y
+# The host reports a connection only after reading the peer's features; when that
+# read fails it reports a failure and drops the requests it held back. Keep none back.
+CONFIG_BT_NIMBLE_DEFER_CONN_EVENTS_UNTIL_CONNECT=n
+
+# Room for Bluetooth in the 1.5 MB app slot: no enterprise / OWE Wi-Fi, short asserts,
+# BLE controller without scanning, encryption, test mode.
+# BLE_MASTER stays on: despite the name it is all connections; off, the
+# controller rejects connectable advertising and the app never sees the board
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+CONFIG_ESP_WIFI_ENABLE_WPA3_OWE_STA=n
+CONFIG_ESP_WIFI_GMAC_SUPPORT=n
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_ENABLE=n
+CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
+CONFIG_BT_CTRL_BLE_MASTER=y
+CONFIG_BT_CTRL_BLE_SCAN=n
+CONFIG_BT_CTRL_BLE_SECURITY_ENABLE=n
+CONFIG_BT_CTRL_DTM_ENABLE=n
+CONFIG_BT_CTRL_LE_PING_EN=n
+# Common root certificates only (the MQTT broker's DigiCert Global Root G2 is there): -50 KB
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=n
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_CMN=y

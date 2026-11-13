@@ -494,6 +494,13 @@ class _DeviceViewState extends State<DeviceView> {
                       icon: const Icon(Icons.wifi),
                       enabled: d.hasWifi,
                     ),
+                    // a board seen by a Bluetooth scan: choosing it connects
+                    if (d.bleNearby)
+                      ButtonSegment(
+                        value: LinkKind.ble,
+                        label: const Text('Bluetooth'),
+                        icon: const Icon(Icons.bluetooth),
+                      ),
                     if (d.hasCloud)
                       ButtonSegment(
                         value: LinkKind.cloud,
@@ -503,7 +510,12 @@ class _DeviceViewState extends State<DeviceView> {
                   ],
                   selected: {d.link?.kind ?? d.preferred},
                   emptySelectionAllowed: true,
-                  onSelectionChanged: (s) => d.setPreferred(s.first),
+                  onSelectionChanged: (s) {
+                    d.setPreferred(s.first);
+                    if (s.first == LinkKind.ble && !d.hasBle) {
+                      AppServices.registry?.connectBle(d);
+                    }
+                  },
                 );
                 // Narrow screen (phone): the link buttons go under the name.
                 if (box.maxWidth < 600) {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../device.dart';
 import '../../rapture_models.dart';
+import '../../zap_models.dart' show InverterLink;
 import '../widgets.dart';
 import '../zap_view.dart' show RunJob;
 import 'icons.dart';
@@ -101,6 +102,15 @@ class _ModuleTile extends StatelessWidget {
     final t = Theme.of(context);
     final problem = m.problem;
     final info = {...m.info}..remove('error');
+    // inverter: the COM-port state in words instead of a raw map
+    final link = m.type == 'inverter' && info['link'] is Map
+        ? InverterLink.fromJson(
+            (info.remove('link') as Map).cast<String, dynamic>(),
+          )
+        : null;
+    final emu = m.type == 'inverter' && info['emu'] is Map
+        ? (info.remove('emu') as Map)
+        : null;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
@@ -144,7 +154,12 @@ class _ModuleTile extends StatelessWidget {
                 for (final e in m.outs.entries)
                   Chip(
                     visualDensity: VisualDensity.compact,
-                    backgroundColor: e.value == true
+                    // inverter "frames" is a count: lit while fresh data comes
+                    backgroundColor:
+                        e.value == true ||
+                            (m.type == 'inverter' &&
+                                e.key == 'frames' &&
+                                m.info['ok'] == true)
                         ? t.colorScheme.primaryContainer
                         : null,
                     label: Text(
@@ -154,6 +169,44 @@ class _ModuleTile extends StatelessWidget {
               ],
             ),
           ),
+          if (link != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 28, top: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'COM-порт: ${link.title}'
+                    '${link.protocol >= 0 ? ' · PI${link.protocol}' : ''}',
+                    style: t.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: link.good ? null : t.colorScheme.error,
+                    ),
+                  ),
+                  if (!link.good && link.hint.isNotEmpty)
+                    Text(link.hint, style: t.textTheme.bodySmall),
+                  Text(
+                    'запросов ${link.queries}, без ответа ${link.noReply}, '
+                    'принято байт ${link.rxBytes}, других ответов ${link.otherFrames}'
+                    '${link.lastRxHex.isNotEmpty ? '\nпоследние байты: ${link.lastRxHex}' : ''}',
+                    style: t.textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (emu != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 28, top: 4),
+              child: Text(
+                'Эмулятор: шлёт запись с инвертора (${emu['frames']} кадров по кругу) · '
+                'отправлено ${emu['sent']}, кругов ${emu['cycles']}',
+                style: t.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
           if (info.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(left: 28, top: 4),

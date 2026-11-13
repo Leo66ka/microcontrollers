@@ -1072,6 +1072,31 @@ class _ToolchainDialogState extends State<_ToolchainDialog> {
   late final _idf = TextEditingController(text: widget.toolchain.idfPath);
   late final _extra = TextEditingController(text: widget.toolchain.extraPath);
   bool _checking = false;
+  String? _findNote;
+
+  @override
+  void initState() {
+    super.initState();
+    // nothing set: look for ESP-IDF at once and check what was found
+    if (_idf.text.trim().isEmpty) _find(checkAfter: true);
+  }
+
+  void _find({bool checkAfter = false}) {
+    final found = widget.toolchain.detect();
+    setState(() {
+      if (found == null) {
+        _findNote = 'ESP-IDF не найден на этом компьютере';
+      } else {
+        _idf.text = found;
+        _findNote = 'найден: $found';
+      }
+    });
+    if (found != null && checkAfter) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _check();
+      });
+    }
+  }
 
   Future<void> _check() async {
     final tc = widget.toolchain
@@ -1097,17 +1122,24 @@ class _ToolchainDialogState extends State<_ToolchainDialog> {
           children: [
             TextField(
               controller: _idf,
-              decoration: const InputDecoration(
-                labelText: 'Папка ESP-IDF (с export.sh)',
+              decoration: InputDecoration(
+                labelText: 'Папка ESP-IDF',
+                helperText: _findNote,
+                suffixIcon: IconButton(
+                  tooltip: 'Найти ESP-IDF на компьютере',
+                  icon: const Icon(Icons.search),
+                  onPressed: _checking ? null : () => _find(checkAfter: true),
+                ),
               ),
             ),
-            TextField(
-              controller: _extra,
-              decoration: const InputDecoration(
-                labelText: 'Дополнительный PATH',
-                helperText: 'Python 3.12, Homebrew (определяется сам)',
+            if (!Platform.isWindows)
+              TextField(
+                controller: _extra,
+                decoration: const InputDecoration(
+                  labelText: 'Дополнительный PATH',
+                  helperText: 'Python 3.12, Homebrew (определяется сам)',
+                ),
               ),
-            ),
             const SizedBox(height: 12),
             if (_checking)
               const LinearProgressIndicator()

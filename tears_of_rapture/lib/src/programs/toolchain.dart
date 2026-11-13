@@ -27,9 +27,89 @@ class Toolchain extends ChangeNotifier {
 
   Future<void> load() async {
     final p = await SharedPreferences.getInstance();
-    idfPath = p.getString('idf_path') ?? _detectIdf() ?? '';
+    final saved = p.getString('idf_path') ?? '';
+    // an empty or vanished folder: look again (ESP-IDF may have been installed since)
+    idfPath = saved.isNotEmpty && Directory(saved).existsSync()
+        ? saved
+        : (_detectIdf() ?? '');
     extraPath = p.getString('idf_extra_path') ?? _detectExtraPath();
     notifyListeners();
+  }
+
+  /// Finds ESP-IDF again (button in the settings dialog).
+  String? detect() => _detectIdf();
+
+  // ------------------------------------------------------------ Windows: EIM
+
+  /// Espressif's installer for Windows (EIM) lists its installations in
+  /// C:\Espressif\tools\eim_idf.json; each has a PowerShell profile with the
+  /// environment (export.bat does not work for these installations).
+  static List<Map<String, String>> _eimInstalls() {
+    if (!Platform.isWindows) return const [];
+    final tools =
+        Platform.environment['IDF_TOOLS_PATH'] ?? r'C:\Espressif\tools';
+    final f = File('$tools\\eim_idf.json');
+    if (!f.existsSync()) return const [];
+    try {
+      final j = jsonDecode(f.readAsStringSync()) as Map;
+      final selected = '${j['idfSelectedId'] ?? ''}';
+      return [
+        for (final i in (j['idfInstalled'] as List? ?? const []))
+          if (i is Map && Directory('${i['path']}').existsSync())
+            {
+              'name': '${i['name'] ?? ''}',
+              'path': '${i['path']}',
+              'python': '${i['python'] ?? ''}',
+              'script': '${i['activationScript'] ?? ''}',
+              'selected': i['id'] == selected ? '1' : '',
+            },
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// The programs here are set up for ESP-IDF 5.5: prefer that, then any 5.x,
+  /// then the one selected in the installer.
+  static String? _pickEim() {
+    final all = _eimInstalls();
+    if (all.isEmpty) return null;
+    for (final want in ['v5.5', 'v5.']) {
+      final m = all.where((i) => i['name']!.startsWith(want)).toList()
+        ..sort((a, b) => b['name']!.compareTo(a['name']!));
+      if (m.isNotEmpty) return m.first['path'];
+    }
+    return (all.where((i) => i['selected'] == '1').firstOrNull ??
+        all.first)['path'];
+  }
+
+  /// Environment of the EIM installation at [idfPath], read from its profile:
+  /// the "NAME" = "value" pairs and the PATH line. null = not an EIM install.
+  Map<String, String>? _eimEnv() {
+    final norm = idfPath.toLowerCase().replaceAll('/', '\\');
+    final inst = _eimInstalls()
+        .where((i) => i['path']!.toLowerCase() == norm)
+        .firstOrNull;
+    if (inst == null) return null;
+    final ps = File(inst['script']!);
+    final py = inst['python']!;
+    if (!ps.existsSync() || !File(py).existsSync()) return null;
+    final text = ps.readAsStringSync();
+    final env = <String, String>{};
+    for (final m in RegExp(
+      r'^\s*"(\w+)"\s*=\s*"([^"]*)"',
+      multiLine: true,
+    ).allMatches(text)) {
+      env[m.group(1)!] = m.group(2)!;
+    }
+    final path = RegExp(
+      r'^\$env:PATH\s*=\s*"(.*);\$env:PATH"',
+      multiLine: true,
+    ).firstMatch(text)?.group(1);
+    env['PATH'] = [?path, Platform.environment['PATH'] ?? ''].join(';');
+    env['IDF_PATH'] = inst['path']!;
+    env['TOR_PYTHON'] = py;
+    return env;
   }
 
   Future<void> save() async {
@@ -39,10 +119,13 @@ class Toolchain extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Newest ~/esp/esp-idf* that has an export script.
+  /// $IDF_PATH, an installation of Espressif's Windows installer, or the
+  /// newest ~/esp/esp-idf* that has an export script.
   String? _detectIdf() {
     final env = Platform.environment['IDF_PATH'];
     if (env != null && Directory(env).existsSync()) return env;
+    final eim = _pickEim();
+    if (eim != null) return eim;
     final esp = Directory('$_home/esp');
     if (!esp.existsSync()) return null;
     final dirs =
@@ -93,7 +176,30 @@ class Toolchain extends ChangeNotifier {
       return -1;
     }
     final Process p;
-    if (idfPath.isEmpty) {
+    final eim = idfPath.isEmpty ? null : _eimEnv();
+    if (eim != null) {
+      // EIM installation: its own Python runs idf.py / esptool, no export.bat
+      final py = eim['TOR_PYTHON']!;
+      var exe = cmd.first;
+      var args = cmd.skip(1).toList();
+      if (exe == 'idf.py') {
+        args = ['$idfPath\\tools\\idf.py', ...args];
+        exe = py;
+      } else if (exe == 'python') {
+        exe = py;
+      }
+      try {
+        p = await Process.start(
+          exe,
+          args,
+          workingDirectory: cwd,
+          environment: eim,
+        );
+      } on ProcessException catch (e) {
+        onLine('✗ не удалось запустить $exe: ${e.message}');
+        return -1;
+      }
+    } else if (idfPath.isEmpty) {
       try {
         p = await Process.start(
           cmd.first,
