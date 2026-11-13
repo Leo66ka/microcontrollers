@@ -34,10 +34,22 @@ static const char *TAG = "cloud";
 #define PING_EVERY_S  30
 #define MAX_IN        (96 * 1024)   /* biggest request we accept (a preset is <= 64 KB) */
 
-static char s_host[96];
-static int  s_port = 8883;
-static char s_user[48];
-static char s_pass[80];
+/* two brokers: [0] main, [1] backup (host "" = none). The board uses the main
+ * one; when it cannot connect it goes to the backup, and after BACK_TRY_S on
+ * the backup it tries the main one again. The app listens on both. */
+typedef struct {
+    char host[96];
+    int  port;
+    char user[96];      /* flespi: the 64-character token is the user name */
+    char pass[80];
+} broker_t;
+static broker_t s_br[2];
+static int s_cur;                       /* broker in use */
+#define s_host (s_br[s_cur].host)
+#define s_port (s_br[s_cur].port)
+#define s_user (s_br[s_cur].user)
+#define s_pass (s_br[s_cur].pass)
+#define BACK_TRY_S (30 * 60)
 static volatile bool s_changed = true;
 
 /* state for the app */
@@ -64,41 +76,49 @@ static char s_last_name[32];
 
 /* ------------------------------------------------------------------ settings */
 
+/* NVS keys: main "mqhost" ..., backup "mqhost2" ... */
+static const char *const K_HOST[2] = {"mqhost", "mqhost2"}, *const K_PORT[2] = {"mqport", "mqport2"};
+static const char *const K_USER[2] = {"mquser", "mquser2"}, *const K_PASS[2] = {"mqpass", "mqpass2"};
+
 static void load(void)
 {
     nvs_handle_t h;
-    s_host[0] = s_user[0] = s_pass[0] = 0;
-    s_port = 8883;
+    memset(s_br, 0, sizeof(s_br));
+    s_br[0].port = s_br[1].port = 8883;
+    s_cur = 0;
     if (nvs_open("tor", NVS_READONLY, &h) != ESP_OK) return;
-    size_t n = sizeof(s_host);
-    if (nvs_get_str(h, "mqhost", s_host, &n) != ESP_OK) s_host[0] = 0;
-    n = sizeof(s_user);
-    if (nvs_get_str(h, "mquser", s_user, &n) != ESP_OK) s_user[0] = 0;
-    n = sizeof(s_pass);
-    if (nvs_get_str(h, "mqpass", s_pass, &n) != ESP_OK) s_pass[0] = 0;
-    int32_t p;
-    if (nvs_get_i32(h, "mqport", &p) == ESP_OK && p > 0 && p < 65536) s_port = p;
+    for (int i = 0; i < 2; i++) {
+        broker_t *b = &s_br[i];
+        size_t n = sizeof(b->host);
+        if (nvs_get_str(h, K_HOST[i], b->host, &n) != ESP_OK) b->host[0] = 0;
+        n = sizeof(b->user);
+        if (nvs_get_str(h, K_USER[i], b->user, &n) != ESP_OK) b->user[0] = 0;
+        n = sizeof(b->pass);
+        if (nvs_get_str(h, K_PASS[i], b->pass, &n) != ESP_OK) b->pass[0] = 0;
+        int32_t p;
+        if (nvs_get_i32(h, K_PORT[i], &p) == ESP_OK && p > 0 && p < 65536) b->port = p;
+    }
     nvs_close(h);
 }
 
-const char *cloud_set(const char *host, int port, const char *user, const char *pass)
+static const char *set_broker(int i, const char *host, int port, const char *user, const char *pass)
 {
-    if (strlen(host) >= sizeof(s_host)) return "host too long";
-    if (user && strlen(user) >= sizeof(s_user)) return "user too long";
-    if (pass && strlen(pass) >= sizeof(s_pass)) return "password too long";
+    if (strlen(host) >= sizeof(s_br[0].host)) return "host too long";
+    if (user && strlen(user) >= sizeof(s_br[0].user)) return "user too long";
+    if (pass && strlen(pass) >= sizeof(s_br[0].pass)) return "password too long";
     if (port <= 0 || port > 65535) port = 8883;
     nvs_handle_t h;
     if (nvs_open("tor", NVS_READWRITE, &h) != ESP_OK) return "nvs";
     if (host[0]) {
-        nvs_set_str(h, "mqhost", host);
-        nvs_set_i32(h, "mqport", port);
-        nvs_set_str(h, "mquser", user ? user : "");
-        if (pass) nvs_set_str(h, "mqpass", pass);
+        nvs_set_str(h, K_HOST[i], host);
+        nvs_set_i32(h, K_PORT[i], port);
+        nvs_set_str(h, K_USER[i], user ? user : "");
+        if (pass) nvs_set_str(h, K_PASS[i], pass);
     } else {
-        nvs_erase_key(h, "mqhost");
-        nvs_erase_key(h, "mquser");
-        nvs_erase_key(h, "mqpass");
-        nvs_erase_key(h, "mqport");
+        nvs_erase_key(h, K_HOST[i]);
+        nvs_erase_key(h, K_USER[i]);
+        nvs_erase_key(h, K_PASS[i]);
+        nvs_erase_key(h, K_PORT[i]);
     }
     nvs_commit(h);
     nvs_close(h);
@@ -108,14 +128,31 @@ const char *cloud_set(const char *host, int port, const char *user, const char *
     return NULL;
 }
 
+const char *cloud_set(const char *host, int port, const char *user, const char *pass)
+{
+    return set_broker(0, host, port, user, pass);
+}
+
+const char *cloud_set_backup(const char *host, int port, const char *user, const char *pass)
+{
+    return set_broker(1, host, port, user, pass);
+}
+
 cJSON *cloud_status_json(void)
 {
     cJSON *o = cJSON_CreateObject();
-    cJSON_AddBoolToObject(o, "enabled", s_host[0] != 0);
-    cJSON_AddStringToObject(o, "host", s_host);
-    cJSON_AddNumberToObject(o, "port", s_port);
-    cJSON_AddStringToObject(o, "user", s_user);
-    cJSON_AddBoolToObject(o, "has_pass", s_pass[0] != 0);
+    /* the main broker's settings (the app compares them with its own) */
+    cJSON_AddBoolToObject(o, "enabled", s_br[0].host[0] != 0);
+    cJSON_AddStringToObject(o, "host", s_br[0].host);
+    cJSON_AddNumberToObject(o, "port", s_br[0].port);
+    cJSON_AddStringToObject(o, "user", s_br[0].user);
+    cJSON_AddBoolToObject(o, "has_pass", s_br[0].pass[0] != 0);
+    cJSON *b = cJSON_AddObjectToObject(o, "backup");
+    cJSON_AddStringToObject(b, "host", s_br[1].host);
+    cJSON_AddNumberToObject(b, "port", s_br[1].port);
+    cJSON_AddStringToObject(b, "user", s_br[1].user);
+    cJSON_AddBoolToObject(b, "has_pass", s_br[1].pass[0] != 0);
+    cJSON_AddStringToObject(o, "active", s_cur ? "backup" : "main");
     cJSON_AddBoolToObject(o, "connected", s_connected);
     cJSON_AddStringToObject(o, "error", s_err);
     cJSON_AddNumberToObject(o, "since_s", s_connected ? (esp_timer_get_time() - s_since_us) / 1000000 : 0);
@@ -395,8 +432,12 @@ static bool read_packet(int64_t *last_rx_us)
 
 static void session(int fd)
 {
-    int64_t last_rx = esp_timer_get_time(), last_ping = last_rx;
+    int64_t last_rx = esp_timer_get_time(), last_ping = last_rx, start = last_rx;
     while (!s_changed) {
+        if (s_cur == 1 && s_br[0].host[0] && esp_timer_get_time() - start > BACK_TRY_S * 1000000LL) {
+            snprintf(s_err, sizeof(s_err), "пробую снова основной брокер");
+            return;
+        }
         /* replies waiting to go out */
         char *out;
         while (xQueueReceive(s_replies, &out, 0) == pdTRUE) {
@@ -455,7 +496,9 @@ static void cloud_task(void *arg)
         if (s_changed) {
             s_changed = false;
             backoff_s = 2;
+            s_cur = 0;
         }
+        if (!s_br[0].host[0] && s_br[1].host[0]) s_cur = 1;   /* only a backup is set */
         net_info_t ni;
         net_get_info(&ni);
         if (!s_host[0] || !ni.sta_connected || net_internet_state() == 0) {
@@ -483,9 +526,17 @@ static void cloud_task(void *arg)
                 backoff_s = 2;
                 ESP_LOGI(TAG, "connected to %s", s_host);
                 session(fd);
+                bool back_to_main = s_cur == 1 && !s_changed && !strcmp(s_err, "пробую снова основной брокер");
                 if (!s_changed) ESP_LOGW(TAG, "disconnected: %s", s_err);
                 static const uint8_t bye[2] = {0xe0, 0};
-                if (s_changed) send_all(bye, 2);   /* clean exit: the app should see us go offline */
+                if (s_changed || back_to_main) send_all(bye, 2);   /* clean exit: the app should see us go offline */
+                if (back_to_main) {
+                    s_connected = false;
+                    esp_tls_conn_destroy(s_tls);
+                    s_tls = NULL;
+                    s_cur = 0;
+                    continue;
+                }
             } else if (!s_err[0]) {
                 snprintf(s_err, sizeof(s_err), "не удалось войти на брокер");
             }
@@ -496,6 +547,13 @@ static void cloud_task(void *arg)
         if (s_tls) esp_tls_conn_destroy(s_tls);
         s_tls = NULL;
         if (s_changed) continue;
+        /* the other broker, right away (main <-> backup) */
+        int other = s_cur ^ 1;
+        if (s_br[other].host[0]) {
+            ESP_LOGW(TAG, "%s: switching to the %s broker %s", s_err, other ? "backup" : "main", s_br[other].host);
+            s_cur = other;
+            if (other == 1) continue;   /* main failed: try the backup at once */
+        }
         ESP_LOGW(TAG, "%s, retry in %d s", s_err, backoff_s);
         for (int i = 0; i < backoff_s * 10 && !s_changed; i++) vTaskDelay(pdMS_TO_TICKS(100));
         if (backoff_s < 60) backoff_s *= 2;

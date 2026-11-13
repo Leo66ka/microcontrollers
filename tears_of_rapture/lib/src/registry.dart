@@ -451,7 +451,11 @@ class DeviceRegistry extends ChangeNotifier {
   /// FNV-1a of the login: tells "password changed" without storing it.
   static String _fingerprint(CloudConfig c) {
     var h = 0xcbf29ce484222325;
-    for (final b in utf8.encode('${c.host}|${c.port}|${c.user}|${c.pass}')) {
+    final k = c.backup;
+    final text =
+        '${c.host}|${c.port}|${c.user}|${c.pass}'
+        '${k == null ? '' : '|${k.host}|${k.port}|${k.user}|${k.pass}'}';
+    for (final b in utf8.encode(text)) {
       h = ((h ^ b) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF;
     }
     return h.toRadixString(16);
@@ -474,11 +478,23 @@ class DeviceRegistry extends ChangeNotifier {
     if (c == null || !c.isSet || have == null) return;
     if (d.link == null || d.link!.kind == LinkKind.cloud || !d.online) return;
     if (_cloudOff.contains(d.id) || _cloudBusy.contains(d.id)) return;
+    final hb = have['backup'] is Map ? have['backup'] as Map : const {};
+    final b = c.backup;
+    // firmware before 1.0.9 has no backup broker: compare the main one only
+    final backupOk =
+        have['backup'] is! Map ||
+        (c.hasBackup
+            ? hb['host'] == b!.host &&
+                  hb['user'] == b.user &&
+                  (hb['port'] as num?)?.toInt() == b.port &&
+                  hb['has_pass'] == true
+            : '${hb['host'] ?? ''}'.isEmpty);
     final same =
         have['host'] == c.host &&
         have['user'] == c.user &&
         (have['port'] as num?)?.toInt() == c.port &&
         have['has_pass'] == true &&
+        backupOk &&
         _cloudSent[d.id] == _fingerprint(c);
     if (same) return;
     final last = _cloudTried[d.id];
@@ -493,6 +509,8 @@ class DeviceRegistry extends ChangeNotifier {
             'port': c.port,
             'user': c.user,
             'pass': c.pass,
+            // "" removes a backup the board still has
+            'backup': c.hasBackup ? c.backup!.toJson() : {'host': ''},
           },
         )
         .then((_) async {

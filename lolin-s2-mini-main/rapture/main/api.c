@@ -11,7 +11,7 @@
  * Common:   ping, info, status, net_live, get_display/set_display/display_wake/get_screen,
  *           set_time, set_name, wifi_*, factory_reset, reboot, bootloader, stall,
  *           flash_read {off, len} (raw flash in base64, for a backup of the whole memory)
- * Remote:   get_cloud, set_cloud {host, port, user, pass} (MQTT broker, see cloud.h)
+ * Remote:   get_cloud, set_cloud {host, port, user, pass, backup:{...}} (MQTT brokers, see cloud.h)
  */
 #include <math.h>
 #include <stdlib.h>
@@ -536,10 +536,20 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
         cJSON *p = cJSON_GetObjectItem(req, "port");
         cJSON *u = cJSON_GetObjectItem(req, "user");
         cJSON *pw = cJSON_GetObjectItem(req, "pass");
-        if (!cJSON_IsString(h)) { *err = "host required (\"\" = off)"; return NULL; }
-        const char *e = cloud_set(h->valuestring, cJSON_IsNumber(p) ? p->valueint : 8883,
-                                  cJSON_IsString(u) ? u->valuestring : "",
-                                  cJSON_IsString(pw) ? pw->valuestring : NULL);
+        cJSON *bk = cJSON_GetObjectItem(req, "backup");
+        if (!cJSON_IsString(h) && !cJSON_IsObject(bk)) { *err = "host required (\"\" = off)"; return NULL; }
+        const char *e = NULL;
+        if (cJSON_IsString(h)) {
+            e = cloud_set(h->valuestring, cJSON_IsNumber(p) ? p->valueint : 8883,
+                          cJSON_IsString(u) ? u->valuestring : "",
+                          cJSON_IsString(pw) ? pw->valuestring : NULL);
+        }
+        if (!e && cJSON_IsObject(bk)) {   /* {"backup": {host, port, user, pass}}, host "" = none */
+            cJSON *bh = cJSON_GetObjectItem(bk, "host"), *bp = cJSON_GetObjectItem(bk, "port");
+            cJSON *bu = cJSON_GetObjectItem(bk, "user"), *bw = cJSON_GetObjectItem(bk, "pass");
+            e = cloud_set_backup(cJSON_IsString(bh) ? bh->valuestring : "", cJSON_IsNumber(bp) ? bp->valueint : 8883,
+                                 cJSON_IsString(bu) ? bu->valuestring : "", cJSON_IsString(bw) ? bw->valuestring : NULL);
+        }
         if (e) { *err = e; return NULL; }
         return cloud_status_json();
     }

@@ -48,6 +48,12 @@ class _CloudDialogState extends State<CloudDialog> {
   late final _port = TextEditingController(text: '${_c.port}');
   late final _user = TextEditingController(text: _c.user);
   late final _pass = TextEditingController(text: _c.pass);
+  late final _bHost = TextEditingController(text: _c.backup?.host ?? '');
+  late final _bPort = TextEditingController(
+    text: '${_c.backup?.port ?? 8883}',
+  );
+  late final _bUser = TextEditingController(text: _c.backup?.user ?? '');
+  late final _bPass = TextEditingController(text: _c.backup?.pass ?? '');
   bool _showPass = false;
   late bool _edit = !_c.isSet;
 
@@ -57,6 +63,10 @@ class _CloudDialogState extends State<CloudDialog> {
     _port.dispose();
     _user.dispose();
     _pass.dispose();
+    _bHost.dispose();
+    _bPort.dispose();
+    _bUser.dispose();
+    _bPass.dispose();
     super.dispose();
   }
 
@@ -71,6 +81,14 @@ class _CloudDialogState extends State<CloudDialog> {
               port: int.tryParse(_port.text.trim()) ?? 8883,
               user: _user.text.trim(),
               pass: _pass.text,
+              backup: _bHost.text.trim().isEmpty
+                  ? null
+                  : CloudConfig(
+                      host: _bHost.text.trim(),
+                      port: int.tryParse(_bPort.text.trim()) ?? 8883,
+                      user: _bUser.text.trim(),
+                      pass: _bPass.text,
+                    ),
             ),
     );
     if (!mounted) return;
@@ -128,7 +146,11 @@ class _CloudDialogState extends State<CloudDialog> {
                         ? 'Контроллеров в облаке пока нет. Контроллер получит эти данные сам, '
                               'когда приложение увидит его по USB или Wi-Fi (нужны прошивка '
                               'rapture и Wi-Fi с интернетом).'
-                        : 'В облаке: ${online.map((p) => p.name.isEmpty ? p.id : p.name).join(', ')}',
+                        : 'В облаке: ${online.map((p) {
+                            final n = p.name.isEmpty ? p.id : p.name;
+                            final b = hub?.brokerOf(p.id);
+                            return b == null ? n : '$n ($b)';
+                          }).join(', ')}',
                     style: t.textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),
@@ -167,6 +189,38 @@ class _CloudDialogState extends State<CloudDialog> {
                               setState(() => _showPass = !_showPass),
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Запасной брокер (необязательно)',
+                      style: t.textTheme.titleSmall,
+                    ),
+                    Text(
+                      'Например HiveMQ Cloud. Пока основной не отвечает, контроллеры '
+                      'работают через запасной; приложение подключено к обоим.',
+                      style: t.textTheme.bodySmall,
+                    ),
+                    TextField(
+                      controller: _bHost,
+                      decoration: const InputDecoration(
+                        labelText: 'Адрес (пусто = без запасного)',
+                      ),
+                    ),
+                    TextField(
+                      controller: _bPort,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Порт (TLS)',
+                      ),
+                    ),
+                    TextField(
+                      controller: _bUser,
+                      decoration: const InputDecoration(labelText: 'Логин'),
+                    ),
+                    TextField(
+                      controller: _bPass,
+                      obscureText: !_showPass,
+                      decoration: const InputDecoration(labelText: 'Пароль'),
                     ),
                   ],
                 ],
