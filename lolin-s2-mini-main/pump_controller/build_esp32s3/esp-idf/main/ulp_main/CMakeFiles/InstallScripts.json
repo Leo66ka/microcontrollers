@@ -1,7 +1,0 @@
-{
-	"InstallScripts" : 
-	[
-		"/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/pump_controller/build_esp32s3/esp-idf/main/ulp_main/cmake_install.cmake"
-	],
-	"Parallel" : false
-}

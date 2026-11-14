@@ -40,6 +40,6 @@ endif()
 string(REPLACE ";" "\n" CMAKE_INSTALL_MANIFEST_CONTENT
        "${CMAKE_INSTALL_MANIFEST_FILES}")
 if(CMAKE_INSTALL_LOCAL_ONLY)
-  file(WRITE "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/esp_timer/install_local_manifest.txt"
+  file(WRITE "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/esp_timer/install_local_manifest.txt"
      "${CMAKE_INSTALL_MANIFEST_CONTENT}")
 endif()

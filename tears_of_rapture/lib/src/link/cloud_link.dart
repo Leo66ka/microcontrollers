@@ -182,7 +182,7 @@ class _Broker extends ChangeNotifier {
   Future<void> _connect() async {
     if (_connecting || _stopped || !config.isSet) return;
     _connecting = true;
-    // MQTT over TLS (8883); if that fails, secure WebSocket (EMQX 8084,
+    // MQTT over TLS (8883); if that fails, secure WebSocket (EMQX 8084, flespi 443,
     // HiveMQ Cloud 8884): some mobile networks and routers block port 8883.
     final ws = _useWs;
     final c = ws
@@ -249,7 +249,11 @@ class _Broker extends ChangeNotifier {
     }
   }
 
-  int get _wsPort => config.host.contains('hivemq') ? 8884 : 8084;
+  int get _wsPort => config.host.contains('hivemq')
+      ? 8884
+      : config.host.contains('flespi')
+          ? 443
+          : 8084;
 
   void _scheduleRetry() {
     if (_stopped) return;

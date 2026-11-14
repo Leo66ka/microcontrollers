@@ -13,8 +13,8 @@ end
 
 # Load bootloader symbols
 set confirm off
-    add-symbol-file /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader/bootloader.elf
+    add-symbol-file /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader/bootloader.elf
 set confirm on
 
 # Load application symbols
-file /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/rapture.elf
+file /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/rapture.elf

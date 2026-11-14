@@ -15558,7 +15558,10 @@
                                         "help": "Time interval between RPA address change.",
                                         "id": "BT_NIMBLE_RPA_TIMEOUT",
                                         "name": "BT_NIMBLE_RPA_TIMEOUT",
-                                        "range": null,
+                                        "range": [
+                                            1,
+                                            41400
+                                        ],
                                         "title": "RPA timeout in seconds",
                                         "type": "int"
                                     },
@@ -15568,7 +15571,10 @@
                                         "help": "BLE Whitelist size",
                                         "id": "BT_NIMBLE_WHITELIST_SIZE",
                                         "name": "BT_NIMBLE_WHITELIST_SIZE",
-                                        "range": null,
+                                        "range": [
+                                            1,
+                                            15
+                                        ],
                                         "title": "BLE white list size",
                                         "type": "int"
                                     },
@@ -15580,7 +15586,10 @@
                                                 "help": "Defines maximum number of connection reattempts.",
                                                 "id": "BT_NIMBLE_MAX_CONN_REATTEMPT",
                                                 "name": "BT_NIMBLE_MAX_CONN_REATTEMPT",
-                                                "range": null,
+                                                "range": [
+                                                    1,
+                                                    255
+                                                ],
                                                 "title": "Maximum number connection reattempts",
                                                 "type": "int"
                                             }
@@ -15640,7 +15649,10 @@
                                         "help": "Defines maximum number of concurrent BLE connections. For ESP32, user\nis expected to configure BTDM_CTRL_BLE_MAX_CONN from controller menu\nalong with this option. Similarly for ESP32-C3 or ESP32-S3, user is expected to\nconfigure BT_CTRL_BLE_MAX_ACT from controller menu.\nFor ESP32C2, ESP32C6 and ESP32H2, each connection will take about 1k DRAM.",
                                         "id": "BT_NIMBLE_MAX_CONNECTIONS",
                                         "name": "BT_NIMBLE_MAX_CONNECTIONS",
-                                        "range": null,
+                                        "range": [
+                                            1,
+                                            9
+                                        ],
                                         "title": "Maximum number of concurrent connections",
                                         "type": "int"
                                     },
@@ -15899,7 +15911,10 @@
                                         "help": "Defines maximum number of BLE Connection Oriented Channels. When set to (0), BLE COC is not compiled in",
                                         "id": "BT_NIMBLE_L2CAP_COC_MAX_NUM",
                                         "name": "BT_NIMBLE_L2CAP_COC_MAX_NUM",
-                                        "range": null,
+                                        "range": [
+                                            0,
+                                            9
+                                        ],
                                         "title": "Maximum number of connection oriented channels",
                                         "type": "int"
                                     },
@@ -17831,7 +17846,10 @@
                                 "help": "BLE maximum activities of bluetooth controller\uff0cboth of connections,\nscan , sync and adv(periodic adv, multi-adv). Each instance needs to\nconsume 828 bytes, you can save RAM by modifying the instance value\naccording to actual needs.",
                                 "id": "BT_CTRL_BLE_MAX_ACT",
                                 "name": "BT_CTRL_BLE_MAX_ACT",
-                                "range": null,
+                                "range": [
+                                    1,
+                                    10
+                                ],
                                 "title": "BLE Max Instances",
                                 "type": "int"
                             },
@@ -17851,7 +17869,10 @@
                                 "help": "BLE ACL buffer have two methods to be allocated. One is persistent allocating\n(allocate when controller initialise, never free until controller de-initialise)\nanother is dynamically allocating (allocate before TX and free after TX).",
                                 "id": "BT_CTRL_BLE_STATIC_ACL_TX_BUF_NB",
                                 "name": "BT_CTRL_BLE_STATIC_ACL_TX_BUF_NB",
-                                "range": null,
+                                "range": [
+                                    0,
+                                    12
+                                ],
                                 "title": "BLE static ACL TX buffer numbers",
                                 "type": "int"
                             },
@@ -17941,7 +17962,10 @@
                                 "help": "The maximum number of 5.0 extend duplicate",
                                 "id": "BT_CTRL_ADV_DUP_FILT_MAX",
                                 "name": "BT_CTRL_ADV_DUP_FILT_MAX",
-                                "range": null,
+                                "range": [
+                                    1,
+                                    500
+                                ],
                                 "title": "The maximum number of 5.0 extend duplicate scan filter",
                                 "type": "int"
                             },
@@ -18001,7 +18025,10 @@
                                 "help": "It is the threshold value of HW CCA, if the value is 30, it means CCA threshold is -30 dBm.\nIf the channel assessment result exceeds the CCA threshold (e.g. -75 dBm), indicating the channel is busy,\nthe hardware will not transmit packets on that channel.",
                                 "id": "BT_CTRL_HW_CCA_VAL",
                                 "name": "BT_CTRL_HW_CCA_VAL",
-                                "range": null,
+                                "range": [
+                                    20,
+                                    100
+                                ],
                                 "title": "CCA threshold value",
                                 "type": "int"
                             },
@@ -18414,7 +18441,10 @@
                                         "help": "Maximum number of devices which can be recorded in scan duplicate filter.\nWhen the maximum amount of device in the filter is reached, the cache will be refreshed.",
                                         "id": "BT_CTRL_SCAN_DUPL_CACHE_SIZE",
                                         "name": "BT_CTRL_SCAN_DUPL_CACHE_SIZE",
-                                        "range": null,
+                                        "range": [
+                                            10,
+                                            1000
+                                        ],
                                         "title": "Maximum number of devices in scan duplicate filter",
                                         "type": "int"
                                     },
@@ -18424,7 +18454,10 @@
                                         "help": "If the period value is non-zero, the controller will periodically clear the device information\nstored in the scan duuplicate filter. If it is 0, the scan duuplicate filter will not be cleared\nuntil the scanning is disabled. Duplicate advertisements for this period should not be sent to the\nHost in advertising report events.\nThere are two scenarios where the ADV packet will be repeatedly reported:\n1. The duplicate scan cache is full, the controller will delete the oldest device information and\nadd new device information.\n2. When the refresh period is up, the controller will clear all device information and start filtering\nagain.",
                                         "id": "BT_CTRL_DUPL_SCAN_CACHE_REFRESH_PERIOD",
                                         "name": "BT_CTRL_DUPL_SCAN_CACHE_REFRESH_PERIOD",
-                                        "range": null,
+                                        "range": [
+                                            0,
+                                            1000
+                                        ],
                                         "title": "Duplicate scan list refresh period (seconds)",
                                         "type": "int"
                                     },
@@ -28172,7 +28205,10 @@
                         "help": "Set the number of WiFi static TX buffers. Each buffer takes approximately 1.6KB of RAM.\nThe static RX buffers are allocated when esp_wifi_init() is called, they are not released\nuntil esp_wifi_deinit() is called.\n\nFor each transmitted data frame from the higher layer TCP/IP stack, the WiFi driver makes a\ncopy of it in a TX buffer.  For some applications especially UDP applications, the upper\nlayer can deliver frames faster than WiFi layer can transmit. In these cases, we may run out\nof TX buffers.",
                         "id": "ESP_WIFI_STATIC_TX_BUFFER_NUM",
                         "name": "ESP_WIFI_STATIC_TX_BUFFER_NUM",
-                        "range": null,
+                        "range": [
+                            1,
+                            64
+                        ],
                         "title": "Max number of WiFi static TX buffers",
                         "type": "int"
                     },
@@ -28182,7 +28218,10 @@
                         "help": "Set the number of WiFi cache TX buffer number.\n\nFor each TX packet from uplayer, such as LWIP etc, WiFi driver needs to allocate a static TX\nbuffer and makes a copy of uplayer packet. If WiFi driver fails to allocate the static TX buffer,\nit caches the uplayer packets to a dedicated buffer queue, this option is used to configure the\nsize of the cached TX queue.",
                         "id": "ESP_WIFI_CACHE_TX_BUFFER_NUM",
                         "name": "ESP_WIFI_CACHE_TX_BUFFER_NUM",
-                        "range": null,
+                        "range": [
+                            0,
+                            128
+                        ],
                         "title": "Max number of WiFi cache TX buffers",
                         "type": "int"
                     },
@@ -28192,10 +28231,7 @@
                         "help": "Set the number of WiFi dynamic TX buffers. The size of each dynamic TX buffer is not fixed,\nit depends on the size of each transmitted data frame.\n\nFor each transmitted frame from the higher layer TCP/IP stack, the WiFi driver makes a copy\nof it in a TX buffer. For some applications, especially UDP applications, the upper layer\ncan deliver frames faster than WiFi layer can transmit. In these cases, we may run out of TX\nbuffers.",
                         "id": "ESP_WIFI_DYNAMIC_TX_BUFFER_NUM",
                         "name": "ESP_WIFI_DYNAMIC_TX_BUFFER_NUM",
-                        "range": [
-                            1,
-                            128
-                        ],
+                        "range": null,
                         "title": "Max number of WiFi dynamic TX buffers",
                         "type": "int"
                     },

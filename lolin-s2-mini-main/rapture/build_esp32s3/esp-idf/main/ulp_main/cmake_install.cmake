@@ -40,7 +40,7 @@ endif()
 string(REPLACE ";" "\n" CMAKE_INSTALL_MANIFEST_CONTENT
        "${CMAKE_INSTALL_MANIFEST_FILES}")
 if(CMAKE_INSTALL_LOCAL_ONLY)
-  file(WRITE "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/install_local_manifest.txt"
+  file(WRITE "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/install_local_manifest.txt"
      "${CMAKE_INSTALL_MANIFEST_CONTENT}")
 endif()
 if(CMAKE_INSTALL_COMPONENT)
@@ -56,6 +56,6 @@ else()
 endif()
 
 if(NOT CMAKE_INSTALL_LOCAL_ONLY)
-  file(WRITE "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/${CMAKE_INSTALL_MANIFEST}"
+  file(WRITE "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/${CMAKE_INSTALL_MANIFEST}"
      "${CMAKE_INSTALL_MANIFEST_CONTENT}")
 endif()

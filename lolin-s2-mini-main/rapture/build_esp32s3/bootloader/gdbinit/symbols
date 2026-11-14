@@ -17,4 +17,4 @@ set confirm off
 set confirm on
 
 # Load application symbols
-file /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader/bootloader.elf
+file /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader/bootloader.elf

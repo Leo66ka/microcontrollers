@@ -10,18 +10,18 @@ if(NOT EXISTS "/Users/lev/esp/esp-idf-v5.5.6/components/bootloader/subproject")
   file(MAKE_DIRECTORY "/Users/lev/esp/esp-idf-v5.5.6/components/bootloader/subproject")
 endif()
 file(MAKE_DIRECTORY
-  "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader"
-  "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix"
-  "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/tmp"
-  "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/src/bootloader-stamp"
-  "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/src"
-  "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/src/bootloader-stamp"
+  "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader"
+  "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix"
+  "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/tmp"
+  "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/src/bootloader-stamp"
+  "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/src"
+  "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/src/bootloader-stamp"
 )
 
 set(configSubDirs )
 foreach(subDir IN LISTS configSubDirs)
-    file(MAKE_DIRECTORY "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/src/bootloader-stamp/${subDir}")
+    file(MAKE_DIRECTORY "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/src/bootloader-stamp/${subDir}")
 endforeach()
 if(cfgdir)
-  file(MAKE_DIRECTORY "/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/src/bootloader-stamp${cfgdir}") # cfgdir has leading slash
+  file(MAKE_DIRECTORY "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader-prefix/src/bootloader-stamp${cfgdir}") # cfgdir has leading slash
 endif()

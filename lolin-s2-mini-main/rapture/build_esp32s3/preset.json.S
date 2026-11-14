@@ -1,4 +1,4 @@
-/* * Data converted from /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/main/preset.json
+/* * Data converted from /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/main/preset.json
  * (null byte appended)
  */
 .data
@@ -11,7 +11,7 @@ preset_json:
 
 .global _binary_preset_json_start
 _binary_preset_json_start: /* for objcopy compatibility */
-.byte 0x7b, 0x7d, 0x0a, 0x00
+.byte 0x7b, 0x7d, 0x0d, 0x0a, 0x00
 
 .global _binary_preset_json_end
 _binary_preset_json_end: /* for objcopy compatibility */
@@ -20,7 +20,7 @@ _binary_preset_json_end: /* for objcopy compatibility */
 
 .global preset_json_length
 preset_json_length: /* not including null byte */
-.long 3
+.long 4
 
 #if defined (__linux__)
 .section .note.GNU-stack,"",@progbits

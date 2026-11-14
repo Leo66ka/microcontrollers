@@ -1,4 +1,4 @@
-/* * Data converted from /Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.bin
+/* * Data converted from /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/ulp_main.bin
  */
 .data
 #if !defined (__APPLE__) && !defined (__linux__)

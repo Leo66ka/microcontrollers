@@ -1,5 +1,5 @@
-/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/CMakeFiles/ulp_main.dir
-/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/CMakeFiles/ld_script.dir
-/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/CMakeFiles/build.dir
-/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/CMakeFiles/edit_cache.dir
-/Users/lev/Documents/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/CMakeFiles/rebuild_cache.dir
+/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/CMakeFiles/ulp_main.dir
+/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/CMakeFiles/ld_script.dir
+/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/CMakeFiles/build.dir
+/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/CMakeFiles/edit_cache.dir
+/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/esp-idf/main/ulp_main/CMakeFiles/rebuild_cache.dir
