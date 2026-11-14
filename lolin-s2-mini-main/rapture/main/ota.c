@@ -99,11 +99,16 @@ static esp_err_t h_ota(httpd_req_t *req)
     bool begun = false;
     const char *err = NULL;
     esp_app_desc_t new_desc = {0};
-    int got = 0, last_logged = -10;
+    int got = 0, last_logged = -10, idle = 0;
 
     while (got < req->content_len) {
         int r = httpd_req_recv(req, buf, MIN(CHUNK, req->content_len - got));
-        if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+            /* the sender went away without closing: do not hold the web server forever */
+            if (++idle >= 6) { err = "no data for 30 s, upload dropped"; break; }
+            continue;
+        }
+        idle = 0;
         if (r <= 0) { err = "connection lost during upload"; break; }
 
         if (!begun) {

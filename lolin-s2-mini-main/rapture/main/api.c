@@ -297,7 +297,8 @@ static cJSON *display_json(void)
     cJSON_AddNumberToObject(o, "page_s", c->page_s ? c->page_s : 4);
     cJSON_AddNumberToObject(o, "dim_s", c->dim_s);
     cJSON_AddNumberToObject(o, "dim_level", c->dim_level);
-    cJSON_AddBoolToObject(o, "wake_on_change", c->wake_on_change);
+    cJSON_AddBoolToObject(o, "wake_on_change", c->wake_on_change != 0);
+    cJSON_AddStringToObject(o, "wake_on", c->wake_on_change == WAKE_SWITCH ? "switch" : c->wake_on_change ? "any" : "off");
     cJSON_AddNumberToObject(o, "tz_offset_min", c->tz_offset_min);
     cJSON_AddBoolToObject(o, "screen_on", display_is_on());
     cJSON_AddBoolToObject(o, "found", display_oled_found());
@@ -484,6 +485,14 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
         if (get_u32(req, "dim_level", &v)) c.dim_level = v > 255 ? 255 : v;
         cJSON *w = cJSON_GetObjectItem(req, "wake_on_change");
         if (cJSON_IsBool(w)) c.wake_on_change = cJSON_IsTrue(w);
+        /* wake_on: "any" shown signal changes / "switch" = only on-off ones flip / "off" */
+        cJSON *wo = cJSON_GetObjectItem(req, "wake_on");
+        if (cJSON_IsString(wo)) {
+            if (!strcmp(wo->valuestring, "any")) c.wake_on_change = WAKE_ANY;
+            else if (!strcmp(wo->valuestring, "switch")) c.wake_on_change = WAKE_SWITCH;
+            else if (!strcmp(wo->valuestring, "off")) c.wake_on_change = 0;
+            else { *err = "wake_on: any / switch / off"; return NULL; }
+        }
         s->display = c;
         settings_save();
         display_config_changed();
@@ -694,6 +703,18 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
     return NULL;
 }
 
+/* What the app asks again and again in the background: not logged, does not wake the screens */
+static bool background_poll(const char *cmd)
+{
+    static const char *const POLLS[] = {
+        "status", "info", "ping", "get_screen", "led_frame", "led_pixels", "net_live",
+        "screen_text", "get_telegram", "get_cloud", "logs", "sig_get", "get_hw", "get_preset",
+        "mod_catalog", "flash_read", NULL,
+    };
+    for (int i = 0; POLLS[i]; i++) if (!strcmp(cmd, POLLS[i])) return true;
+    return false;
+}
+
 char *api_handle(const char *request, const char *transport)
 {
     if (!s_lock) {
@@ -718,15 +739,9 @@ char *api_handle(const char *request, const char *transport)
             if (!slow) xSemaphoreTake(s_lock, portMAX_DELAY);
             cJSON *data = dispatch(cmd->valuestring, req, &err);
             if (!slow) xSemaphoreGive(s_lock);
-            if (strcmp(cmd->valuestring, "status") && strcmp(cmd->valuestring, "info") &&
-                strcmp(cmd->valuestring, "ping") && strcmp(cmd->valuestring, "get_screen") &&
-                strcmp(cmd->valuestring, "led_frame") && strcmp(cmd->valuestring, "led_pixels") &&
-                strcmp(cmd->valuestring, "net_live") &&
-                strcmp(cmd->valuestring, "screen_text") && strcmp(cmd->valuestring, "get_telegram") &&
-                strcmp(cmd->valuestring, "get_cloud") && strcmp(cmd->valuestring, "logs") &&
-                strcmp(cmd->valuestring, "sig_get") && strcmp(cmd->valuestring, "get_hw") && strcmp(cmd->valuestring, "get_preset") &&
-                strcmp(cmd->valuestring, "mod_catalog") && strcmp(cmd->valuestring, "flash_read")) {
+            if (!background_poll(cmd->valuestring)) {
                 ESP_LOGI(TAG, "[%s] %s -> %s", transport, cmd->valuestring, err ? err : "ok");
+                display_wake();   /* someone did something with the board: screens bright */
             }
             cJSON_AddBoolToObject(reply, "ok", err == NULL);
             if (err) {

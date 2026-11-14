@@ -1,7 +1,10 @@
 /*
  * OLED (SSD1306 on the preset's I2C pin entry): name, connection, IP, time and
- * Wi-Fi, the signals marked "show". Pages flip every page_s; the screen dims
- * after dim_s, sleeps after the timeout and wakes when a shown signal changes.
+ * Wi-Fi, the signals marked "show". Pages flip every page_s; the brightness
+ * fades from `contrast` to `dim_level` over dim_s, the screen sleeps after the
+ * timeout and wakes when a shown signal changes (or only when an on/off signal
+ * flips, wake_on "switch") and on any command from the app. The LCD module
+ * follows the same brightness (display_brightness) with its PWM backlight.
  */
 #include <math.h>
 #include <stdio.h>
@@ -43,6 +46,7 @@ static volatile bool s_wake_req;
 static volatile bool s_cfg_changed = true;
 static volatile bool s_oled_found;
 static int64_t s_last_wake_us;
+static volatile float s_bright = 1;   /* 0..1 of full brightness, 0 = screen off */
 static int s_page, s_pages = 1;
 static int s_addr = -1;
 static uint32_t s_retry;
@@ -51,6 +55,7 @@ bool display_oled_found(void) { return s_oled_found; }
 void display_wake(void) { s_wake_req = true; }
 void display_config_changed(void) { s_cfg_changed = true; s_wake_req = true; }
 bool display_is_on(void) { return s_screen_on; }
+float display_brightness(void) { return s_bright; }
 
 /* the I2C pin entry of the preset moved / appeared / went away, or the screen's address changed */
 static uint32_t s_gen = UINT32_MAX;
@@ -183,8 +188,8 @@ static void display_task(void *arg)
     EXT_RAM_BSS_ATTR static line_t lines[MAX_LINES];
     int64_t last_page_us = esp_timer_get_time();
     s_last_wake_us = last_page_us;
-    uint32_t seen = sig_changes();
-    bool dimmed = false;
+    uint32_t seen = sig_changes(), seen_sw = sig_switches();
+    int level = -1;   /* contrast now on the OLED */
     while (1) {
         health_beat(HB_DISPLAY);
         apply_hw();
@@ -193,15 +198,18 @@ static void display_task(void *arg)
         net_info_t ni;
         net_get_info(&ni);
 
-        uint32_t ch = sig_changes();
+        uint32_t ch = sig_changes(), sw = sig_switches();
         if (ch != seen) {
             seen = ch;
-            if (c->wake_on_change) s_wake_req = true;
+            if (c->wake_on_change == WAKE_ANY) s_wake_req = true;
         }
-        if (s_cfg_changed && s_oled) {
+        if (sw != seen_sw) {
+            seen_sw = sw;
+            if (c->wake_on_change == WAKE_SWITCH) s_wake_req = true;
+        }
+        if (s_cfg_changed) {
             s_cfg_changed = false;
-            dimmed = false;
-            ssd1306_contrast((uint8_t)c->contrast);
+            level = -1;
         }
         if (s_wake_req) {
             s_wake_req = false;
@@ -210,16 +218,22 @@ static void display_task(void *arg)
                 s_screen_on = true;
                 if (s_oled) ssd1306_power(true);
             }
-            if (dimmed && s_oled) ssd1306_contrast((uint8_t)c->contrast);
-            dimmed = false;
-        }
-        if (c->dim_s && s_screen_on && !dimmed && now - s_last_wake_us > (int64_t)c->dim_s * 1000000) {
-            dimmed = true;
-            if (s_oled) ssd1306_contrast((uint8_t)c->dim_level);
         }
         if (c->timeout_s && s_screen_on && now - s_last_wake_us > (int64_t)c->timeout_s * 1000000) {
             s_screen_on = false;
             if (s_oled) ssd1306_power(false);
+        }
+        /* brightness: contrast right after a wake, then down to dim_level over dim_s */
+        int want = (int)c->contrast;
+        if (c->dim_s && (int)c->dim_level < want) {
+            int64_t t = now - s_last_wake_us, span = (int64_t)c->dim_s * 1000000;
+            want = t >= span ? (int)c->dim_level
+                             : want - (int)((want - (int)c->dim_level) * t / span);
+        }
+        s_bright = !s_screen_on ? 0 : c->contrast ? (float)want / (float)c->contrast : 1;
+        if (want != level) {
+            level = want;
+            if (s_oled) ssd1306_contrast((uint8_t)want);
         }
         if (now - last_page_us > (int64_t)(c->page_s ? c->page_s : 4) * 1000000LL) {
             last_page_us = now;

@@ -58,6 +58,7 @@ void ulp_link_set_wdt(uint32_t ms);
 uint32_t ulp_link_wdt_fired(void);    /* total ULP resets if the last reset was one (clears it), else 0 */
 uint32_t ulp_link_wdt_resets(void);
 /* Square wave on an RTC GPIO (0 = off), half period in ms */
+void ulp_link_apply_pending(void);   /* what modules asked before the ULP was up */
 void ulp_link_set_square(uint32_t pin, uint32_t half_ms);
 uint32_t ulp_link_square_pin(void);
 bool ulp_link_running(void);

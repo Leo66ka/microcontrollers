@@ -92,8 +92,15 @@ uint32_t ulp_link_wdt_fired(void)
 
 uint32_t ulp_link_wdt_resets(void) { return s_running ? LO(ulp_wdt_resets) : 0; }
 
+/* asked for before the ULP was up (the preset starts before health_start) */
+static bool s_sq_req;
+static uint32_t s_sq_req_pin, s_sq_req_half;
+
 void ulp_link_set_square(uint32_t pin, uint32_t half_ms)
 {
+    s_sq_req = true;
+    s_sq_req_pin = pin;
+    s_sq_req_half = half_ms;
     if (!s_running) return;
     int io = pin ? rtc_io_number_get((gpio_num_t)pin) : -1;
     if (pin && (io < 0 || !rtc_gpio_is_valid_gpio((gpio_num_t)pin))) {
@@ -121,3 +128,8 @@ void ulp_link_set_square(uint32_t pin, uint32_t half_ms)
 }
 
 uint32_t ulp_link_square_pin(void) { return s_running && LO(ulp_sq_io) ? (uint32_t)s_sq_gpio : 0; }
+
+void ulp_link_apply_pending(void)
+{
+    if (s_running && s_sq_req) ulp_link_set_square(s_sq_req_pin, s_sq_req_half);
+}

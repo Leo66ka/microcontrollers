@@ -200,6 +200,7 @@ void health_start(void)
 {
 #if CONFIG_ULP_COPROC_ENABLED
     ulp_link_init();   /* the ULP knows whether it reset the chip */
+    ulp_link_apply_pending();
 #endif
     take_report();
     esp_task_wdt_config_t wc = {

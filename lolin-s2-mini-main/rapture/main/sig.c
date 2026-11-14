@@ -22,6 +22,7 @@ static float s_val[CFG_MAX_SIGNALS];
 static bool s_on[CFG_MAX_SIGNALS];
 static float s_manual[CFG_MAX_SIGNALS];
 static uint32_t s_changes;
+static uint32_t s_switches;   /* on/off signals flipped (relay switched ...) */
 static int64_t s_dirty_us;   /* manual values changed: save to NVS after a quiet moment */
 
 /* Values for manual signals asked for by modules (sig_post): they must not
@@ -121,6 +122,7 @@ static void eval(const cfg_t *c)
         }
         if (!s->is_value) v = on ? 1 : 0;
         if (s->show && (on != s_on[i] || (s->is_value && fabsf(v - s_val[i]) > 0.05f * fmaxf(1, fabsf(v))))) s_changes++;
+        if (!s->is_value && on != s_on[i]) s_switches++;
         s_val[i] = v;
         s_on[i] = on;
     }
@@ -266,6 +268,7 @@ void sig_apply(const cfg_t *c)
 float sig_value(int i) { return i >= 0 && i < CFG_MAX_SIGNALS ? s_val[i] : 0; }
 bool sig_on(int i) { return i >= 0 && i < CFG_MAX_SIGNALS && s_on[i]; }
 uint32_t sig_changes(void) { return s_changes; }
+uint32_t sig_switches(void) { return s_switches; }
 
 const char *sig_set(const char *id, float value)
 {

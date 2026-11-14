@@ -14,15 +14,21 @@
  * Runs in the signal task's 10 ms tick: the text is rebuilt every 500 ms and at
  * most one changed row is written per tick (~1 ms), so nothing waits long.
  * GPIO0 may be used here (ESP32 boards often have the LCD's E on it).
+ *
+ * Backlight: PWM on `bl`; with "dim" (default) it follows the OLED's brightness:
+ * full after a wake, fading to the screen's dim_level over dim_s (set_display),
+ * off when the screen sleeps. Without a free PWM channel it is plain on/off.
  */
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include "driver/gpio.h"
+#include "esp_log.h"
 #include "esp_rom_sys.h"
 #include "board.h"
 #include "clock.h"
 #include "display.h"
+#include "io.h"
 #include "mod_drv.h"
 #include "net.h"
 #include "settings.h"
@@ -36,6 +42,8 @@ typedef struct {
     int rows, cols;
     bool screen;            /* content: the OLED's lines */
     bool backlight;
+    bool dim;               /* the backlight follows the OLED's dimming */
+    int bl_ch, bl_duty;     /* PWM channel (-1 = plain GPIO), duty now (0..1023) */
     int page_ms, page, pages, page_t;
     int build_t, row_next;
     char want[MAXR][MAXC], shown[MAXR][MAXC];
@@ -107,7 +115,18 @@ static void lcd_init(lcd_t *s)
 static void set_backlight(lcd_t *s, bool on)
 {
     s->backlight = on;
-    if (s->bl >= 0) gpio_set_level(s->bl, on);
+    if (s->bl >= 0 && s->bl_ch < 0) gpio_set_level(s->bl, on);
+}
+
+/* PWM backlight: on/off and the screen's fade */
+static void backlight_pwm(lcd_t *s)
+{
+    if (s->bl_ch < 0) return;
+    float b = !s->backlight ? 0 : s->dim ? display_brightness() : 1;
+    int duty = (int)(b * 1023 + 0.5f);
+    if (duty == s->bl_duty) return;
+    s->bl_duty = duty;
+    io_ledc_write(s->bl_ch, (uint32_t)duty);
 }
 
 /* ------------------------------------------------------------------ text */
@@ -269,6 +288,9 @@ static void *lcd_start(const cfg_t *c, const mod_cfg_t *m, char *err, size_t err
     for (int i = 0; i < 4; i++) s->d[i] = pin_of(m, PIN_KEYS[2 + i]);
     s->rw = pin_of(m, "rw");
     s->bl = pin_of(m, "bl");
+    s->bl_ch = -1;
+    s->bl_duty = -1;
+    s->dim = drv_bool(m, "dim", true);
     s->cols = (int)drv_num(m, "cols", 16);
     s->rows = (int)drv_num(m, "rows", 2);
     s->screen = strcmp(drv_str(m, "content", "screen"), "lines") != 0;
@@ -287,7 +309,12 @@ static void *lcd_start(const cfg_t *c, const mod_cfg_t *m, char *err, size_t err
     gpio_config_t io = {.pin_bit_mask = mask, .mode = GPIO_MODE_OUTPUT};
     if (gpio_config(&io) != ESP_OK) { free(s); DRV_ERR("LCD: GPIO setup failed"); }
     if (s->rw >= 0) gpio_set_level(s->rw, 0);   /* write only */
+    if (s->bl >= 0) {
+        s->bl_ch = io_ledc_alloc(s->bl, 1000, 10, false);
+        if (s->bl_ch < 0) ESP_LOGW("lcd", "no free PWM channel: backlight on/off only");
+    }
     set_backlight(s, drv_bool(m, "backlight", true));
+    backlight_pwm(s);
     lcd_init(s);
     s->build_t = 1000;   /* build right away */
     return s;
@@ -299,6 +326,7 @@ static void lcd_stop(void *st)
     put(s, 0x01, false);   /* clear: no stale text from the old preset */
     esp_rom_delay_us(2000);
     set_backlight(s, false);
+    io_ledc_free(s->bl_ch);
     for (int i = 0; i < 8; i++) {
         int g = i < 6 ? (i == 0 ? s->rs : i == 1 ? s->en : s->d[i - 2]) : i == 6 ? s->rw : s->bl;
         if (g >= 0) gpio_reset_pin(g);
@@ -309,6 +337,7 @@ static void lcd_stop(void *st)
 static void lcd_tick(void *st, uint32_t dt)
 {
     lcd_t *s = st;
+    backlight_pwm(s);
     if (s->msg_ms > 0) {
         s->msg_ms -= (int)dt;
         if (s->msg_ms <= 0) s->build_t = 1000;

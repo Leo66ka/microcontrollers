@@ -21,5 +21,6 @@ const char *sig_set(const char *id, float value);   /* manual signals; NULL = ok
  * task takes the value on its next tick (manual signals only). */
 void sig_post(int index, float value);
 uint32_t sig_changes(void);            /* increments when a shown signal changes (screen wake) */
+uint32_t sig_switches(void);           /* increments when an on/off signal flips */
 
 cJSON *sig_json(void);                 /* [{id, name, icon, unit, kind, value, on, src, ...}] */

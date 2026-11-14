@@ -351,8 +351,15 @@ uint32_t ulp_link_wdt_fired(void)
 
 uint32_t ulp_link_wdt_resets(void) { return s_running ? U32(ulp_wdt_resets) : 0; }
 
+/* asked for before the ULP was up (the preset starts before health_start) */
+static bool s_sq_req;
+static uint32_t s_sq_req_pin, s_sq_req_half;
+
 void ulp_link_set_square(uint32_t pin, uint32_t half_ms)
 {
+    s_sq_req = true;
+    s_sq_req_pin = pin;
+    s_sq_req_half = half_ms;
     if (!s_running) return;
     U32(ulp_cfg_sq_half_ms) = half_ms;
     U32(ulp_cfg_sq_pin) = pin;
@@ -361,3 +368,8 @@ void ulp_link_set_square(uint32_t pin, uint32_t half_ms)
 uint32_t ulp_link_square_pin(void) { return s_running ? U32(ulp_act_sq_pin) : 0; }
 
 bool ulp_link_running(void) { return s_running; }
+
+void ulp_link_apply_pending(void)
+{
+    if (s_running && s_sq_req) ulp_link_set_square(s_sq_req_pin, s_sq_req_half);
+}

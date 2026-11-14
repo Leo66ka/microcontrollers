@@ -4,6 +4,9 @@
  * The board's job (pins, signals, LEDs, modules) lives in the config store (cfg.h).
  */
 #pragma once
+
+#define WAKE_ANY    1
+#define WAKE_SWITCH 2
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -27,7 +30,8 @@ typedef struct {
     uint32_t items;          /* DISP_* */
     uint32_t timeout_s;      /* screen off after this; 0 = always on */
     uint32_t contrast;       /* 0..255 */
-    uint32_t wake_on_change; /* a shown signal changed: wake the screen */
+    uint32_t wake_on_change; /* wake the screen: 0 never, WAKE_ANY a shown signal changed,
+                                WAKE_SWITCH only an on/off signal flipped */
     int32_t  tz_offset_min;  /* local time = UTC + this (sent by the app) */
     /* added later: older saved settings are shorter, see settings.c */
     uint32_t page_s;         /* page flip period, s (0 = 4) */
