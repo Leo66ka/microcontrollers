@@ -203,6 +203,34 @@ void ota_mark_valid_when_healthy(void)
     }
 }
 
+/* The other slot holds the program from before the last update (until the next
+ * update overwrites it). NULL when it is empty, broken or not rapture. */
+static const esp_partition_t *other_slot(esp_app_desc_t *d)
+{
+    const esp_partition_t *o = esp_ota_get_next_update_partition(NULL);
+    if (!o || esp_ota_get_partition_description(o, d) != ESP_OK) return NULL;
+    if (strcmp(d->project_name, esp_app_get_description()->project_name)) return NULL;
+    esp_ota_img_states_t st;
+    if (esp_ota_get_state_partition(o, &st) == ESP_OK &&
+        (st == ESP_OTA_IMG_INVALID || st == ESP_OTA_IMG_ABORTED)) return NULL;
+    return o;
+}
+
+const char *ota_rollback(void)
+{
+    if (s_busy) return "update running";
+    esp_app_desc_t d;
+    const esp_partition_t *o = other_slot(&d);
+    if (!o) return "no previous firmware in the other slot";
+    /* checks the image; the old program then boots on probation: if it does not get
+     * Wi-Fi in time, the bootloader returns to this one */
+    if (esp_ota_set_boot_partition(o) != ESP_OK) return "previous firmware is damaged";
+    ESP_LOGW(TAG, "rollback to %s %s (%s), rebooting", d.version, o->label, d.date);
+    health_stop_watch();
+    xTaskCreate(reboot_task, "ota_reboot", 2048, NULL, 5, NULL);
+    return NULL;
+}
+
 void ota_info_json(cJSON *parent)
 {
     cJSON *o = cJSON_AddObjectToObject(parent, "ota");
@@ -220,4 +248,6 @@ void ota_info_json(cJSON *parent)
     cJSON_AddNumberToObject(o, "progress", s_progress);
     const esp_partition_t *next = esp_ota_get_next_update_partition(NULL);
     cJSON_AddNumberToObject(o, "max_size", next ? next->size : 0);
+    esp_app_desc_t d;
+    if (other_slot(&d)) cJSON_AddStringToObject(o, "previous", d.version);   /* ota_rollback goes back to it */
 }
