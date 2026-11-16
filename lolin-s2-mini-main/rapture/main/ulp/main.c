@@ -24,6 +24,9 @@
  *     and RTC memory survive, wdt_fired tells the main CPU why it restarted);
  *   - square wave on cfg_sq_pin (half period cfg_sq_half_ms): shows the ULP lives.
  *
+ * And the TRIAC phase control of the "triac" module (see tr_poll): it polls the
+ * zero-cross input between the 10 ms ticks, a few microseconds apart.
+ *
  * Runs on its own: the pump stays protected even if the main CPU hangs,
  * reboots or is being updated. The main CPU talks to it only through the
  * shared 32-bit variables below (RTC slow memory, seen as ulp_<name>).
@@ -71,6 +74,17 @@ volatile uint32_t main_beat      = 0;          /* bumped by the main CPU while i
 volatile uint32_t cfg_sq_pin     = 0;          /* square wave output (RTC GPIO), 0 = off */
 volatile uint32_t cfg_sq_half_ms = 500;        /* half period: 500 ms = 1 Hz */
 
+/* TRIAC phase control, set by the "triac" module (pins 0 = off) */
+volatile uint32_t cfg_tr_zc_pin    = 0;        /* zero-cross pulses from the mains (opto) */
+volatile uint32_t cfg_tr_gate_pin  = 0;        /* gate of the TRIAC (opto-triac) */
+volatile uint32_t cfg_tr_flags     = 0;        /* TRF_* */
+volatile uint32_t cfg_tr_steps     = 20;       /* graduations in a half period */
+volatile uint32_t cfg_tr_half_min  = 0;        /* accepted half period, ULP cycles (main CPU */
+volatile uint32_t cfg_tr_half_max  = 0;        /* measures our clock against its own) */
+volatile uint32_t cfg_tr_sync      = 200;      /* good half periods in a row before the gate works */
+volatile uint32_t tr_level         = 0;        /* open graduations 0..steps (0 = closed) */
+volatile uint32_t tr_cyc_ms        = ULP_RISCV_CYCLES_PER_MS;   /* our nominal clock, for the main CPU */
+
 /* analog level on GPIO13, written by the main CPU every ~250 ms */
 volatile uint32_t adc_mv  = 0;
 volatile uint32_t adc_seq = 0;                 /* bumped with every new value */
@@ -110,6 +124,13 @@ volatile uint32_t wdt_resets     = 0;           /* chip resets done by the watch
 volatile uint32_t wdt_fired      = 0;           /* 1 = the last reset was ours (main CPU clears it) */
 volatile uint32_t main_silent_ms = 0;           /* time since the last main_beat */
 volatile uint32_t act_sq_pin     = 0;
+volatile uint32_t tr_state       = TR_OFF;      /* TR_* */
+volatile uint32_t tr_half        = 0;           /* measured half period, ULP cycles (averaged) */
+volatile uint32_t tr_edges       = 0;           /* zero-cross pulses accepted */
+volatile uint32_t tr_fires       = 0;           /* gate pulses sent */
+volatile uint32_t tr_losses      = 0;           /* times the lock was lost (bad or missing pulse) */
+volatile uint32_t tr_noise       = 0;           /* pulses too soon after the last one, ignored */
+volatile uint32_t act_tr_zc_pin, act_tr_gate_pin, act_tr_flags;
 
 /* ---------------- local state ---------------- */
 typedef struct {
@@ -226,7 +247,8 @@ static uint32_t s_sq_ms, s_sq_level;
 static void square_tick(void)
 {
     uint32_t pin = valid_pin(cfg_sq_pin);
-    if (pin == act_pin_pressure || pin == act_pin_button || pin == act_pin_pump || pin == act_pin_state) {
+    if (pin == act_pin_pressure || pin == act_pin_button || pin == act_pin_pump || pin == act_pin_state ||
+        pin == act_tr_zc_pin || pin == act_tr_gate_pin) {
         pin = ULP_PIN_NONE;   /* the pump has it */
     }
     if (pin != act_sq_pin) {
@@ -272,6 +294,125 @@ static void watchdog_tick(void)
     }
 }
 
+/* ---------------- TRIAC phase control ----------------
+ * Each zero-cross pulse (its front) starts a half period. The half period is
+ * measured and split into cfg_tr_steps graduations; with tr_level = n open, the
+ * gate pulse starts after (steps - n) graduations and lasts one graduation.
+ * Pulses must keep coming 1/2 period apart (within cfg_tr_half_min..max) for
+ * cfg_tr_sync half periods before the gate works; one bad or missing pulse ->
+ * gate closed, synchronisation starts over. */
+#define TR_GUARD_CYC  (ULP_RISCV_CYCLES_PER_MS)   /* no 10 ms tick this close to a TRIAC event */
+
+static uint32_t s_zc_prev, s_have_last, s_last_edge, s_good;
+static uint32_t s_fire_pending, s_fire_at, s_gate_on, s_off_at, s_grad;
+
+static void tr_gate(uint32_t on)
+{
+    s_gate_on = on;
+    if (!act_tr_gate_pin) return;
+    uint32_t level = on ^ ((act_tr_flags & TRF_GATE_LOW) ? 1u : 0u);
+    ulp_riscv_gpio_output_level((gpio_num_t)act_tr_gate_pin, (uint8_t)level);
+}
+
+static void tr_unlock(uint32_t state)
+{
+    if (tr_state == TR_LOCKED && state != TR_OFF) tr_losses++;
+    tr_state = state;
+    s_good = 0;
+    s_fire_pending = 0;
+    if (s_gate_on) tr_gate(0);
+}
+
+/* re-wired when the module changes its pins (in the 10 ms tick) */
+static void tr_apply(void)
+{
+    uint32_t zc = valid_pin(cfg_tr_zc_pin), gate = valid_pin(cfg_tr_gate_pin), fl = cfg_tr_flags;
+    if (zc == act_tr_zc_pin && gate == act_tr_gate_pin && fl == act_tr_flags) return;
+    tr_unlock(TR_OFF);
+    if (act_tr_gate_pin) release_pin(act_tr_gate_pin);
+    if (act_tr_zc_pin) release_pin(act_tr_zc_pin);
+    act_tr_flags = fl;
+    act_tr_zc_pin = act_tr_gate_pin = 0;
+    tr_state = TR_OFF;
+    if (!zc || !gate || zc == gate) return;
+    ulp_riscv_gpio_init((gpio_num_t)gate);
+    ulp_riscv_gpio_output_enable((gpio_num_t)gate);
+    act_tr_gate_pin = gate;
+    tr_gate(0);
+    ulp_riscv_gpio_init((gpio_num_t)zc);
+    ulp_riscv_gpio_input_enable((gpio_num_t)zc);
+    ulp_riscv_gpio_output_disable((gpio_num_t)zc);
+    if (fl & TRF_PULLUP) ulp_riscv_gpio_pullup((gpio_num_t)zc);
+    else ulp_riscv_gpio_pullup_disable((gpio_num_t)zc);
+    if (fl & TRF_PULLDOWN) ulp_riscv_gpio_pulldown((gpio_num_t)zc);
+    else ulp_riscv_gpio_pulldown_disable((gpio_num_t)zc);
+    act_tr_zc_pin = zc;
+    s_zc_prev = 1;          /* a pulse already on at start is not a front */
+    s_have_last = 0;
+    tr_state = TR_NO_SIGNAL;
+}
+
+static void tr_edge(uint32_t now)
+{
+    uint32_t dt = now - s_last_edge, lo = cfg_tr_half_min, hi = cfg_tr_half_max;
+    if (s_have_last && dt < lo / 2) {   /* contact bounce, interference */
+        tr_noise++;
+        return;
+    }
+    tr_edges++;
+    uint32_t ok = s_have_last && lo && dt >= lo && dt <= hi;
+    s_last_edge = now;
+    s_have_last = 1;
+    if (!ok) {
+        if (dt <= hi * 4) tr_half = dt;   /* shows the wrong frequency (not after a long gap) */
+        tr_unlock(TR_SYNC);
+        return;
+    }
+    tr_half = s_good ? (tr_half * 7 + dt) / 8 : dt;
+    if (tr_state != TR_LOCKED) {
+        tr_state = TR_SYNC;
+        if (++s_good < cfg_tr_sync) return;
+        tr_state = TR_LOCKED;
+    }
+    uint32_t steps = clamp(cfg_tr_steps, 2, 200), n = tr_level;
+    if (n > steps) n = steps;
+    if (!n) return;
+    s_grad = tr_half / steps;
+    s_fire_at = now + (steps - n) * s_grad;
+    s_fire_pending = 1;
+}
+
+/* the fast part: called all the time between the ticks */
+static void tr_poll(uint32_t now)
+{
+    if (!act_tr_zc_pin) return;
+    uint32_t lvl = ulp_riscv_gpio_get_level((gpio_num_t)act_tr_zc_pin) ? 1u : 0u;
+    uint32_t on = (act_tr_flags & TRF_ZC_HIGH) ? lvl : !lvl;
+    if (on && !s_zc_prev) tr_edge(now);
+    s_zc_prev = on;
+    if (s_fire_pending && (int32_t)(now - s_fire_at) >= 0) {
+        s_fire_pending = 0;
+        s_off_at = s_fire_at + s_grad;
+        tr_gate(1);
+        tr_fires++;
+    }
+    if (s_gate_on && (int32_t)(now - s_off_at) >= 0) tr_gate(0);
+    /* no pulse for 1.5 half periods: the mains or the opto is gone */
+    if (s_have_last && cfg_tr_half_max && now - s_last_edge > cfg_tr_half_max + cfg_tr_half_max / 2) {
+        s_have_last = 0;
+        tr_unlock(TR_NO_SIGNAL);
+    }
+}
+
+/* nothing of the TRIAC is due soon: the 10 ms tick may run now */
+static uint32_t tr_quiet(uint32_t now)
+{
+    if (tr_state != TR_LOCKED) return 1;
+    if (s_fire_pending && (int32_t)(s_fire_at - now) < (int32_t)TR_GUARD_CYC) return 0;
+    if (s_gate_on && (int32_t)(s_off_at - now) < (int32_t)TR_GUARD_CYC) return 0;
+    return (int32_t)(s_last_edge + tr_half - now) >= (int32_t)TR_GUARD_CYC;
+}
+
 static uint32_t s_phase;
 static uint32_t s_timer;     /* ms in the current phase */
 static uint32_t s_no_press;  /* ms without pressure while running */
@@ -311,20 +452,28 @@ int main(void)
     if (act_mode == MODE_OFF) s_phase = PHASE_MODE_OFF;
     else start(START_POWER);
 
+    tr_cyc_ms = ULP_RISCV_CYCLES_PER_MS;   /* written here, or the linker drops it */
     version = ULP_VERSION;
     magic = ULP_MAGIC;
 
     const uint32_t tick_cycles = TICK_MS * ULP_RISCV_CYCLES_PER_MS;
-    uint32_t next = ULP_RISCV_GET_CCOUNT();
+    uint32_t next = ULP_RISCV_GET_CCOUNT() + tick_cycles;
 
     while (1) {
+        /* between the ticks: the TRIAC; a tick waits while a TRIAC event is near
+         * (at most 20 ms late; later ticks catch up, the count of ticks stays right) */
+        uint32_t now = ULP_RISCV_GET_CCOUNT();
+        tr_poll(now);
+        int32_t due = (int32_t)(now - next);
+        if (due < 0) continue;
+        if (!tr_quiet(now) && due < (int32_t)(2 * tick_cycles)) continue;
         next += tick_cycles;
-        while ((int32_t)(ULP_RISCV_GET_CCOUNT() - next) < 0) { }
 
         heartbeat++;
         uptime_ms += TICK_MS;
         watchdog_tick();
         square_tick();
+        tr_apply();
 
         /* --- config and commands from the main CPU --- */
         uint32_t seq = cfg_seq;

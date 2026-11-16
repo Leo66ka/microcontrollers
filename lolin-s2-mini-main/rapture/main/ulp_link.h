@@ -63,6 +63,28 @@ void ulp_link_set_square(uint32_t pin, uint32_t half_ms);
 uint32_t ulp_link_square_pin(void);
 bool ulp_link_running(void);
 
+/* TRIAC phase control (S2 / S3): zero-cross input and gate output on RTC GPIOs */
+typedef struct {
+    uint32_t zc, gate;      /* 0 = off */
+    uint32_t flags;         /* TRF_* */
+    uint32_t steps;         /* graduations in a half period */
+    float    hz;            /* mains frequency, 50 */
+    float    tol;           /* accepted deviation of the frequency, 0.1 = 10 % */
+    float    sync_s;        /* good pulses this long before the gate works */
+} triac_cfg_t;
+
+typedef struct {
+    uint32_t state;         /* TR_* */
+    uint32_t edges, fires, losses, noise;
+    float    freq;          /* measured mains frequency, Hz (0 = no pulses) */
+} triac_status_t;
+
+void ulp_link_set_triac(const triac_cfg_t *t);   /* NULL = off, pins released */
+void ulp_link_triac_level(uint32_t open_steps);
+/* every 10 ms while the module runs: measures the ULP clock against ours */
+void ulp_link_triac_tick(void);
+void ulp_link_triac_status(triac_status_t *st);
+
 esp_err_t ulp_link_set_config(const pump_config_t *cfg);
 /* code = CMD_*; returns ESP_ERR_INVALID_STATE if the ULP rejected it */
 esp_err_t ulp_link_command(uint32_t code, uint32_t arg);

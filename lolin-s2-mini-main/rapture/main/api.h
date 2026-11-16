@@ -5,7 +5,9 @@
 /* Version comes from PROJECT_VER in the top-level CMakeLists.txt (also inside the .bin) */
 #define FW_VERSION (esp_app_get_description()->version)
 #include "sdkconfig.h"
-#if CONFIG_IDF_TARGET_ESP32S3
+#if CONFIG_IDF_TARGET_ESP32S3 && CONFIG_SPIRAM_MODE_OCT
+#define FW_BOARD   "devkit_s3_n16r8"    /* 8 MB octal PSRAM (sdkconfig.defaults.n16r8) */
+#elif CONFIG_IDF_TARGET_ESP32S3
 #define FW_BOARD   "lolin_s3_mini"
 #elif CONFIG_IDF_TARGET_ESP32C3
 #define FW_BOARD   "generic_c3"

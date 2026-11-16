@@ -3,10 +3,10 @@ CONFIG_IDF_TARGET="esp32s2"
 # ESP32-S2FN4R2: 4 MB flash
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 
-# ULP-RISC-V (pump_guard module)
+# ULP-RISC-V (pump_guard, TRIAC regulator): 5 KB of the 8 KB RTC slow memory (more does not fit)
 CONFIG_ULP_COPROC_ENABLED=y
 CONFIG_ULP_COPROC_TYPE_RISCV=y
-CONFIG_ULP_COPROC_RESERVE_MEM=4096
+CONFIG_ULP_COPROC_RESERVE_MEM=5120
 
 # USB: our own TinyUSB CDC port (logs + JSON API), see main/serial_api.c.
 # The ROM USB console is not used: it reboots the chip when the host drops RTS.

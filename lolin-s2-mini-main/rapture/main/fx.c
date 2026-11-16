@@ -15,7 +15,10 @@
 
 static const char *TAG = "fx";
 
-#define FRAME_MS 30
+/* 100 frames a second: a rainbow moves in small steps (at 30 ms a hue jumped 3 of 256
+ * per frame and looked choppy). Effects follow the clock, not the frame count, so their
+ * speed does not change. A long strip is slower anyway: ~30 us per LED on the wire. */
+#define FRAME_MS 10
 
 typedef struct {
     int      pin;            /* index in cfg.pins, -1 = unused */
@@ -72,6 +75,21 @@ static uint32_t hsv(uint8_t h, uint8_t s, uint8_t v)
     case 3: return rgb(p, q, v);
     case 4: return rgb(t, p, v);
     default: return rgb(v, p, q);
+    }
+}
+
+/* Rainbow hue 0..65535 -> red -> green -> blue -> red, as the classic NeoPixel wheel():
+ * one channel rises while another falls, so r+g+b stays 255 and every hue is equally
+ * bright (hsv() makes yellow, cyan and magenta twice as bright: bands on a matrix).
+ * The 16-bit hue keeps 765 distinct colors (hsv() with an 8-bit hue has ~250). */
+static uint32_t wheel(uint16_t h)
+{
+    uint32_t x = (uint32_t)h * 765 >> 16;          /* 0..764 */
+    uint8_t f = (uint8_t)(x % 255), g = (uint8_t)(255 - f);
+    switch (x / 255) {
+    case 0: return rgb(g, f, 0);
+    case 1: return rgb(0, g, f);
+    default: return rgb(f, 0, g);
     }
 }
 
@@ -206,12 +224,15 @@ static void paint(ctx_t *c, const fx_t *f, uint32_t t)
         break;
     }
     case FX_RAINBOW: {
-        uint32_t col = hsv((uint8_t)(t * sp / 20), 255, 255);
+        uint32_t col = wheel((uint16_t)((uint64_t)t * f->speed / 10));
         for (int i = 0; i < len; i++) put(c, i, col);
         break;
     }
     case FX_RAINBOW_CYCLE:
-        for (int i = 0; i < len; i++) put(c, i, hsv((uint8_t)(i * 256 / len + t * sp / 10), 255, 255));
+    {
+        uint32_t base = (uint32_t)((uint64_t)t * f->speed / 5);  /* as before: t*sp/10 of 256 = t*speed/5 of 65536 */
+        for (int i = 0; i < len; i++) put(c, i, wheel((uint16_t)(base + (uint32_t)i * 65536u / len)));
+    }
         break;
     case FX_CHASE: {
         int shift = (int)(t * sp / 100);
@@ -399,7 +420,7 @@ void fx_single(const fx_t *f, uint32_t t, float value, uint32_t *col, float *lev
         break;
     }
     case FX_BREATHE: *level = (1 - cosf(2 * (float)M_PI * t * sp / 3000.0f)) / 2; break;
-    case FX_RAINBOW: case FX_RAINBOW_CYCLE: case FX_PLASMA: *col = hsv((uint8_t)(t * sp / 20), 255, 255); break;
+    case FX_RAINBOW: case FX_RAINBOW_CYCLE: case FX_PLASMA: *col = wheel((uint16_t)((uint64_t)t * f->speed / 10)); break;
     case FX_SPARKLE: case FX_TWINKLE: *level = (hash32(t / 60) & 0xFF) < f->intensity / 3 ? 1 : 0.15f; break;
     case FX_FIRE: *col = heat_color((uint8_t)(150 + esp_random() % 100)); break;
     case FX_LEVEL_COLOR: case FX_BAR: {

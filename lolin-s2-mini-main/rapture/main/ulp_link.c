@@ -125,6 +125,7 @@ static void ulp_watchdog_task(void *arg)
             load_and_run(&s_cfg_copy, esp_rom_crc32_le(0, ulp_main_bin_start, bin_size), bin_size);
             s_attached = false;
             xSemaphoreGive(s_lock);
+            ulp_link_apply_pending();   /* square wave, TRIAC */
             still_ms = 0;
             last = U32(ulp_heartbeat);
         }
@@ -369,7 +370,87 @@ uint32_t ulp_link_square_pin(void) { return s_running ? U32(ulp_act_sq_pin) : 0;
 
 bool ulp_link_running(void) { return s_running; }
 
+/* ------------------------------------------------------------------ TRIAC phase control */
+
+static bool s_tr_req;
+static triac_cfg_t s_tr;
+static float s_tr_cyc_ms;            /* ULP cycles in a real millisecond (0 = not measured yet) */
+static uint32_t s_tr_hb0;
+static int64_t s_tr_t0, s_tr_last_us;
+
+/* accepted half period in ULP cycles, from the clock measured so far */
+static void tr_write_bounds(void)
+{
+    float cyc = s_tr_cyc_ms > 0 ? s_tr_cyc_ms : (float)U32(ulp_tr_cyc_ms);
+    float half = cyc * 500.0f / s_tr.hz;
+    U32(ulp_cfg_tr_half_min) = (uint32_t)(half / (1 + s_tr.tol));   /* hz * (1 + tol) */
+    U32(ulp_cfg_tr_half_max) = (uint32_t)(half / (1 - s_tr.tol));   /* hz * (1 - tol) */
+}
+
+void ulp_link_set_triac(const triac_cfg_t *t)
+{
+    s_tr_req = true;
+    if (t) s_tr = *t;
+    else memset(&s_tr, 0, sizeof(s_tr));
+    if (!s_running) return;
+    if (!t) {   /* (the level stays as it is while the module restarts: no flicker) */
+        U32(ulp_tr_level) = 0;
+        U32(ulp_cfg_tr_zc_pin) = 0;
+        U32(ulp_cfg_tr_gate_pin) = 0;
+        return;
+    }
+    U32(ulp_cfg_tr_steps) = t->steps;
+    U32(ulp_cfg_tr_sync) = (uint32_t)(t->sync_s * 2 * t->hz + 0.5f);
+    tr_write_bounds();
+    U32(ulp_cfg_tr_flags) = t->flags;
+    U32(ulp_cfg_tr_gate_pin) = t->gate;
+    U32(ulp_cfg_tr_zc_pin) = t->zc;
+    s_tr_t0 = 0;
+}
+
+void ulp_link_triac_level(uint32_t n)
+{
+    if (s_running) U32(ulp_tr_level) = n;
+}
+
+void ulp_link_triac_tick(void)
+{
+    if (!s_running || !s_tr.zc) return;
+    int64_t now = esp_timer_get_time();
+    if (now - s_tr_last_us < 1000000) return;   /* once a second */
+    s_tr_last_us = now;
+    uint32_t hb = U32(ulp_heartbeat);   /* one per 10 ms of the ULP's own clock */
+    if (!s_tr_t0 || hb < s_tr_hb0) {
+        s_tr_t0 = now;
+        s_tr_hb0 = hb;
+        return;
+    }
+    int64_t us = now - s_tr_t0;
+    if (us < 2000000) return;
+    s_tr_cyc_ms = (float)((double)(hb - s_tr_hb0) * 10.0 * U32(ulp_tr_cyc_ms) * 1000.0 / (double)us);
+    tr_write_bounds();
+    if (us > 60000000) {   /* a new window each minute: the RC clock drifts with temperature */
+        s_tr_t0 = now;
+        s_tr_hb0 = hb;
+    }
+}
+
+void ulp_link_triac_status(triac_status_t *st)
+{
+    memset(st, 0, sizeof(*st));
+    if (!s_running) return;
+    st->state  = U32(ulp_tr_state);
+    st->edges  = U32(ulp_tr_edges);
+    st->fires  = U32(ulp_tr_fires);
+    st->losses = U32(ulp_tr_losses);
+    st->noise  = U32(ulp_tr_noise);
+    uint32_t half = U32(ulp_tr_half);
+    float cyc = s_tr_cyc_ms > 0 ? s_tr_cyc_ms : (float)U32(ulp_tr_cyc_ms);
+    if (half && (st->state == TR_SYNC || st->state == TR_LOCKED)) st->freq = cyc * 500.0f / half;
+}
+
 void ulp_link_apply_pending(void)
 {
     if (s_running && s_sq_req) ulp_link_set_square(s_sq_req_pin, s_sq_req_half);
+    if (s_running && s_tr_req) ulp_link_set_triac(s_tr.zc ? &s_tr : NULL);
 }

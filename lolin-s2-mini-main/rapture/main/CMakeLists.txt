@@ -3,7 +3,7 @@ set(srcs "main.c" "settings.c" "store.c" "cfg.c" "io.c" "sig.c" "fx.c" "font.c"
          "migrate.c" "mod.c" "mod_inverter.c" "mod_catalog.c" "inverter.c"
          "tg.c" "cloud.c" "hw.c" "link.c" "mod_drv.c" "mod_sense.c" "mod_act.c" "mod_input.c"
          "mod_proto.c" "mod_time.c" "mod_logic.c" "mod_bus.c" "api.c" "net.c" "serial_api.c"
-         "ssd1306.c" "ota.c" "display.c" "clock.c" "board.c" "health.c" "mod_ulpsq.c" "ble.c" "mod_lcd.c")
+         "ssd1306.c" "ota.c" "display.c" "clock.c" "board.c" "health.c" "mod_ulpsq.c" "mod_triac.c" "ble.c" "mod_lcd.c")
 set(reqs esp_driver_gpio esp_driver_i2c esp_driver_ledc esp_driver_uart esp_wifi esp_netif
          esp_http_server nvs_flash json esp_timer app_update esp_adc mbedtls spi_flash esp_http_client esp-tls
          esp_driver_pcnt esp_driver_gptimer esp_driver_rmt driver)

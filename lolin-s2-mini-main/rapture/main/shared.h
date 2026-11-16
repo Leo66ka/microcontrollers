@@ -2,7 +2,7 @@
 #pragma once
 
 #define ULP_MAGIC    0x50554D50u   /* "PUMP" */
-#define ULP_VERSION  6u            /* bump when the shared variable layout changes */
+#define ULP_VERSION  7u            /* bump when the shared variable layout changes */
 
 /* cfg_mode */
 #define MODE_OFF     0u
@@ -46,3 +46,15 @@
 #define IN_FORCE_BTN     (1u << 1)   /* GPIO10 = 0: start button */
 #define IN_STATE_ON      (1u << 2)   /* GPIO8  = 0 */
 /* GPIO13 is the analog input (main CPU, see analog.c) */
+
+/* TRIAC phase control ("triac" module): cfg_tr_flags */
+#define TRF_ZC_HIGH    (1u << 0)   /* zero-cross pulse is a 1 (default: a 0, opto to GND) */
+#define TRF_PULLUP     (1u << 1)   /* pull-up on the zero-cross input */
+#define TRF_PULLDOWN   (1u << 2)   /* pull-down on the zero-cross input */
+#define TRF_GATE_LOW   (1u << 3)   /* gate pulse is a 0 (default: a 1) */
+
+/* tr_state */
+#define TR_OFF        0u   /* no pins */
+#define TR_NO_SIGNAL  1u   /* no zero-cross pulses */
+#define TR_SYNC       2u   /* pulses come, measuring the half period */
+#define TR_LOCKED     3u   /* in step with the mains: gate pulses are on */

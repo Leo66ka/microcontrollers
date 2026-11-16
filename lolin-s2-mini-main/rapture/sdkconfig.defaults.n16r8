@@ -1,0 +1,7 @@
+# ESP32-S3 N16R8 boards (DevKitC-1 and clones): 16 MB flash, 8 MB octal PSRAM.
+# Build: idf.py -B build_esp32s3_n16r8 -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.esp32s3_n16r8 \
+#        -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.n16r8" build
+# The flash layout stays the 4 MB one of the other boards (the rest of the 16 MB is unused),
+# so presets, OTA slots and the update over Wi-Fi work the same.
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
