@@ -24,6 +24,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "lwip/ip4_addr.h"
+#include "sdkconfig.h"
 #include "mdns.h"
 #include "cfg.h"
 #include "cloud.h"
@@ -32,7 +33,17 @@
 #include "sig.h"
 
 
+#if CONFIG_SPIRAM
+/* with PSRAM: room for every reading of an inverter on another board (~30) */
+#define LINKS 48
+#define POLL_BODY 1024
+#define POLL_REPLY 2048
+#else
+/* no PSRAM: internal RAM is short */
 #define LINKS 16
+#define POLL_BODY 256
+#define POLL_REPLY 512
+#endif
 #define WANTS 8
 
 typedef struct {
@@ -181,7 +192,7 @@ static void resolve(peer_t *p)
 
 static void publish_wants(int64_t now, bool force)
 {
-    EXT_RAM_BSS_ATTR static char last[LINKS][160];
+    static uint32_t last[LINKS];   /* hash of the last list sent (0 = none) */
     static int64_t last_at;
     bool every_minute = now - last_at > 60 * 1000000LL;
     if (every_minute) last_at = now;
@@ -195,10 +206,12 @@ static void publish_wants(int64_t now, bool force)
         xSemaphoreGive(s_lock);
         char *txt = cJSON_PrintUnformatted(a);
         cJSON_Delete(a);
-        if (txt && (force || every_minute || strcmp(txt, last[i]))) {
+        uint32_t h = 2166136261u;      /* FNV-1a */
+        for (const char *t = txt; t && *t; t++) h = (h ^ (uint8_t)*t) * 16777619u;
+        if (txt && (force || every_minute || h != last[i])) {
             char topic[64];
             snprintf(topic, sizeof(topic), "tor/%s/want/%s", s_p[i].id, device_id());
-            if (cloud_publish(topic, txt, true)) snprintf(last[i], sizeof(last[i]), "%s", txt);
+            if (cloud_publish(topic, txt, true)) last[i] = h;
             snprintf(topic, sizeof(topic), "tor/%s/sig", s_p[i].id);
             if (strcmp(txt, "[]")) cloud_subscribe(topic);
         }
@@ -239,7 +252,8 @@ static void publish_shared(int64_t now)
 
 static void poll_peer(peer_t *p, int64_t now)
 {
-    char body[256];
+    /* only link_task polls: static, off its stack */
+    EXT_RAM_BSS_ATTR static char body[POLL_BODY];
     int n = snprintf(body, sizeof(body), "{\"cmd\":\"sig_get\",\"ids\":[");
     bool any = false;
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -254,7 +268,7 @@ static void poll_peer(peer_t *p, int64_t now)
     snprintf(body + n, sizeof(body) - (size_t)n, "]}");
     resolve(p);
     if (!p->ip) return;
-    char out[512];
+    EXT_RAM_BSS_ATTR static char out[POLL_REPLY];
     if (!api_call(p->ip, body, out, sizeof(out))) {
         if (++p->fails >= 3) { p->ip = 0; p->next_try_us = now + 10 * 1000000LL; }
         return;
@@ -355,9 +369,16 @@ static void link_start(void)
     }
 }
 
+/* the stored preset starts its "remote" modules (cfg_init) before link_init:
+ * whoever comes first creates the lock (both run in app_main) */
+static void lock_init(void)
+{
+    if (!s_lock) s_lock = xSemaphoreCreateMutex();
+}
+
 void link_init(void)
 {
-    s_lock = xSemaphoreCreateMutex();
+    lock_init();
     link_start();   /* also serves other boards that want my signals */
 }
 
@@ -388,6 +409,8 @@ static void *rem_start(const cfg_t *c, const mod_cfg_t *m, char *err, size_t err
     s->write = !strcmp(drv_str(m, "mode", "read"), "write");
     s->in = drv_signal(c, m, "input");
     s->last = NAN;
+    lock_init();
+    if (!s_lock) { free(s); DRV_ERR("no memory"); }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     s->slot = -1;
     for (int i = 0; i < LINKS; i++) {
@@ -403,7 +426,7 @@ static void *rem_start(const cfg_t *c, const mod_cfg_t *m, char *err, size_t err
         }
     }
     xSemaphoreGive(s_lock);
-    if (s->slot < 0) { free(s); DRV_ERR("too many links (16)"); }
+    if (s->slot < 0) { free(s); DRV_ERR("too many links (%d)", LINKS); }
     return s;
 }
 
