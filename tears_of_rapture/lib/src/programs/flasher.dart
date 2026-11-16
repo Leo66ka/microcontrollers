@@ -84,13 +84,17 @@ class UsbFlasher {
   /// PSRAM inside the chip seen by the last [detectChip] (MB, 0 = none or not said).
   int lastPsramMb = 0;
 
-  /// Build target for a board: an S3 with 8 MB or more of PSRAM inside (S3R8:
-  /// N16R8, N8R8 modules) has octal PSRAM and gets the "esp32s3_n16r8" build when
-  /// the program has one (sdkconfig.defaults.n16r8); the plain S3 build would
-  /// run there too, but without PSRAM.
+  /// Flash size seen by the last [detectChip] (MB, 0 = not said).
+  int lastFlashMb = 0;
+
+  /// Build target for a board: an S3 with 8 MB or more of PSRAM inside (octal)
+  /// and 16 MB of flash (N16R8 modules) gets the "esp32s3_n16r8" build when the
+  /// program has one (sdkconfig.defaults.n16r8: 16 MB flash layout). Other S3
+  /// boards (N8R8 too) get the plain S3 build: it runs there without PSRAM.
   String boardTarget(String chip, Program program) =>
       chip == 'esp32s3' &&
           lastPsramMb >= 8 &&
+          lastFlashMb >= 16 &&
           File('${program.src.path}/sdkconfig.defaults.n16r8').existsSync()
       ? 'esp32s3_n16r8'
       : chip;
@@ -103,10 +107,12 @@ class UsbFlasher {
   ) async {
     String? chip;
     lastPsramMb = 0;
+    lastFlashMb = 0;
     final re = RegExp(
       r'(?:Chip is|Detecting chip type\.\.\.)\s*(ESP32(?:-[A-Z0-9]+)?)',
     );
     final psram = RegExp(r'Embedded PSRAM (\d+) ?MB');
+    final flash = RegExp(r'Detected flash size: (\d+) ?MB');
     await toolchain.run(
       [
         'python',
@@ -119,13 +125,15 @@ class UsbFlasher {
         '--after',
         'no_reset',
         '--no-stub',
-        'read_mac',
+        'flash_id', // chip, PSRAM, MAC and the flash size
       ],
       cwd: Directory.systemTemp.path,
       needsIdf: false,
       onLine: (l) {
         final ps = psram.firstMatch(l);
         if (ps != null) lastPsramMb = int.parse(ps.group(1)!);
+        final fl = flash.firstMatch(l);
+        if (fl != null) lastFlashMb = int.parse(fl.group(1)!);
         final m = re.firstMatch(l);
         if (m == null) return;
         // "ESP32-S2FNR2" (chip name with package) -> target "esp32s2"
@@ -553,7 +561,9 @@ class UsbFlasher {
         final c = await detectChip(rom, onLine);
         target = c == null ? program.target : boardTarget(c, program);
         if (target != c && c != null) {
-          onLine('Плата: ${target.toUpperCase()} (PSRAM $lastPsramMb МБ)');
+          onLine(
+            'Плата: ${target.toUpperCase()} (флеш $lastFlashMb МБ, PSRAM $lastPsramMb МБ)',
+          );
         }
       } else {
         target = 'esp32s2';

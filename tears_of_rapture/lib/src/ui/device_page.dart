@@ -1640,7 +1640,9 @@ class _FirmwareCardState extends State<_FirmwareCard> {
         _fileError = null;
         final max = d.info?.otaMaxSize ?? 0;
         if (max > 0 && bytes.length > max) {
-          _fileError = 'файл больше слота прошивки (${max ~/ 1024} КБ)';
+          _fileError =
+              'файл больше слота прошивки (${max ~/ 1024} КБ): '
+              'прошейте плату по кабелю, полной прошивкой';
           _img = null;
         }
       } on FormatException catch (e) {
