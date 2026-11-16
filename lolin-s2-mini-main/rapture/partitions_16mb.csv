@@ -1,0 +1,11 @@
+# Name,   Type, SubType, Offset,   Size
+# 16 MB flash (ESP32-S3 N16R8): app slots of 3 MB instead of 1.5 MB.
+# The config store stays at 0x320000 as on 4 MB boards (main/store.c), so a
+# board keeps its preset when flashed with this table; ota_1 goes after it.
+nvs,      data, nvs,     0x9000,   0x6000
+otadata,  data, ota,     0xf000,   0x2000
+phy_init, data, phy,     0x11000,  0x1000
+ota_0,    app,  ota_0,   0x20000,  0x300000
+cfg,      data, 0x40,    0x320000, 0xE0000
+ota_1,    app,  ota_1,   0x400000, 0x300000
+# 0x700000 ... 0x1000000 (9 MB) is free.
