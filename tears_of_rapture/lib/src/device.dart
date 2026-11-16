@@ -866,7 +866,7 @@ class PumpDevice extends ChangeNotifier {
       throw LinkException('нужна связь по Wi-Fi');
     }
     final mine = info?.chipTarget;
-    if (mine != null && mine != img.chip) {
+    if (mine != null && idfChip(mine) != img.chip) {
       throw LinkException(
         'файл собран для ${img.chip.toUpperCase()}, а на «$name» ${mine.toUpperCase()}',
       );

@@ -460,6 +460,15 @@ class ProgramLibrary extends ChangeNotifier {
   }) async {
     final t = target ?? p.target;
     final b = p.buildFor(t);
+    final variant = targetVariant(t);
+    if (variant != null &&
+        !File('${p.src.path}/sdkconfig.defaults.$variant').existsSync()) {
+      onLine(
+        '✗ У программы нет sdkconfig.defaults.$variant: '
+        'она не умеет собираться для ${t.toUpperCase()}',
+      );
+      return false;
+    }
     busy[p.id] = 'Сборка ($t)…';
     notifyListeners();
     try {
@@ -472,7 +481,14 @@ class ProgramLibrary extends ChangeNotifier {
           p.src.path,
           '-B',
           b.path,
-          if (t != p.target) ...['-D', 'IDF_TARGET=$t'],
+          if (t != p.target) ...['-D', 'IDF_TARGET=${idfChip(t)}'],
+          // board variant: the program's defaults plus sdkconfig.defaults.<variant>
+          // (ESP-IDF adds sdkconfig.defaults.<chip> to each by itself)
+          if (variant != null) ...[
+            '-D',
+            'SDKCONFIG_DEFAULTS=${p.src.path}/sdkconfig.defaults;'
+                '${p.src.path}/sdkconfig.defaults.$variant',
+          ],
           '-D',
           'SDKCONFIG=${b.path}/sdkconfig',
           'build',

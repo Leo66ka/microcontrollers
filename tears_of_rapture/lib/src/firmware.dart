@@ -4,6 +4,17 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+/// Build target -> ESP-IDF chip: "esp32s3_n16r8" -> "esp32s3", "esp32c3" -> "esp32c3".
+/// A target with a suffix is a board variant of that chip, built with the extra
+/// options of `sdkconfig.defaults.<suffix>` (e.g. octal PSRAM of the S3 N16R8).
+String idfChip(String target) => target.split('_').first;
+
+/// The variant suffix of a build target ("esp32s3_n16r8" -> "n16r8"), null if none.
+String? targetVariant(String target) {
+  final i = target.indexOf('_');
+  return i < 0 ? null : target.substring(i + 1);
+}
+
 /// Project name of the pump controller firmware.
 const firmwareProject = 'pump_controller';
 

@@ -8,6 +8,7 @@ import 'package:flutter_libserialport/flutter_libserialport.dart';
 
 import '../link/serial_link.dart';
 import '../registry.dart';
+import '../firmware.dart';
 import 'library.dart';
 import 'toolchain.dart';
 
@@ -80,6 +81,20 @@ class UsbFlasher {
   static String _before(SerialPortInfo rom) =>
       rom.isUsbJtag ? 'default_reset' : 'no_reset';
 
+  /// PSRAM inside the chip seen by the last [detectChip] (MB, 0 = none or not said).
+  int lastPsramMb = 0;
+
+  /// Build target for a board: an S3 with 8 MB or more of PSRAM inside (S3R8:
+  /// N16R8, N8R8 modules) has octal PSRAM and gets the "esp32s3_n16r8" build when
+  /// the program has one (sdkconfig.defaults.n16r8); the plain S3 build would
+  /// run there too, but without PSRAM.
+  String boardTarget(String chip, Program program) =>
+      chip == 'esp32s3' &&
+          lastPsramMb >= 8 &&
+          File('${program.src.path}/sdkconfig.defaults.n16r8').existsSync()
+      ? 'esp32s3_n16r8'
+      : chip;
+
   /// Asks the chip what it is: "esp32s2", "esp32s3", ... (null if it does not say).
   /// The ROM loader is used (no stub) and stays in download mode afterwards.
   Future<String?> detectChip(
@@ -87,9 +102,11 @@ class UsbFlasher {
     void Function(String) onLine,
   ) async {
     String? chip;
+    lastPsramMb = 0;
     final re = RegExp(
       r'(?:Chip is|Detecting chip type\.\.\.)\s*(ESP32(?:-[A-Z0-9]+)?)',
     );
+    final psram = RegExp(r'Embedded PSRAM (\d+) ?MB');
     await toolchain.run(
       [
         'python',
@@ -107,6 +124,8 @@ class UsbFlasher {
       cwd: Directory.systemTemp.path,
       needsIdf: false,
       onLine: (l) {
+        final ps = psram.firstMatch(l);
+        if (ps != null) lastPsramMb = int.parse(ps.group(1)!);
         final m = re.firstMatch(l);
         if (m == null) return;
         // "ESP32-S2FNR2" (chip name with package) -> target "esp32s2"
@@ -531,7 +550,11 @@ class UsbFlasher {
       stage('Определение чипа');
       final String target;
       if (rom.isUsbJtag) {
-        target = await detectChip(rom, onLine) ?? program.target;
+        final c = await detectChip(rom, onLine);
+        target = c == null ? program.target : boardTarget(c, program);
+        if (target != c && c != null) {
+          onLine('Плата: ${target.toUpperCase()} (PSRAM $lastPsramMb МБ)');
+        }
       } else {
         target = 'esp32s2';
         onLine('Чип на плате: ESP32S2 (по USB)');
@@ -578,7 +601,7 @@ class UsbFlasher {
           '-m',
           'esptool',
           '--chip',
-          target,
+          idfChip(target),
           '-p',
           romPort.path,
           '-b',
@@ -588,7 +611,7 @@ class UsbFlasher {
           '--after',
           // a USB-Serial-JTAG chip reset keeps the S3 in download mode: the
           // watchdog reset starts the new program (C3 / C6 restart normally)
-          target == 'esp32s3' ? 'watchdog_reset' : 'hard_reset',
+          idfChip(target) == 'esp32s3' ? 'watchdog_reset' : 'hard_reset',
           'write_flash',
           if (erase) '--erase-all',
           '@flash_args',
@@ -629,7 +652,7 @@ class UsbFlasher {
       // 4. the new program starts
       stage('Запуск программы');
       // C3 / C6: the program keeps the same USB port (USB-Serial-JTAG)
-      final samePort = romPort.isUsbJtag && target != 'esp32s3';
+      final samePort = romPort.isUsbJtag && idfChip(target) != 'esp32s3';
       if (samePort) await Future.delayed(const Duration(milliseconds: 1500));
       final app = await _waitFor(
         (p) => samePort ? p.path == romPort.path : !p.isBootloader,

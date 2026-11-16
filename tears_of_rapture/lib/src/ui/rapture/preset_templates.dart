@@ -31,8 +31,9 @@ const _pinMap = {
 };
 
 Map<String, Map<String, dynamic>> _templates(String chip) {
-  final s3 = chip == 'esp32s3' || chip == 'esp32c6'; // onboard WS2812
+  final s3 = chip.startsWith('esp32s3') || chip == 'esp32c6'; // onboard WS2812
   final ledG = switch (chip) {
+    'esp32s3_n16r8' => 48, // DevKitC-1 N16R8
     'esp32s3' => 47,
     'esp32c3' || 'esp32c6' => 8,
     _ => 15,

@@ -252,8 +252,8 @@ class _Broker extends ChangeNotifier {
   int get _wsPort => config.host.contains('hivemq')
       ? 8884
       : config.host.contains('flespi')
-          ? 443
-          : 8084;
+      ? 443
+      : 8084;
 
   void _scheduleRetry() {
     if (_stopped) return;

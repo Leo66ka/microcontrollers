@@ -49,9 +49,7 @@ class _CloudDialogState extends State<CloudDialog> {
   late final _user = TextEditingController(text: _c.user);
   late final _pass = TextEditingController(text: _c.pass);
   late final _bHost = TextEditingController(text: _c.backup?.host ?? '');
-  late final _bPort = TextEditingController(
-    text: '${_c.backup?.port ?? 8883}',
-  );
+  late final _bPort = TextEditingController(text: '${_c.backup?.port ?? 8883}');
   late final _bUser = TextEditingController(text: _c.backup?.user ?? '');
   late final _bPass = TextEditingController(text: _c.backup?.pass ?? '');
   bool _showPass = false;

@@ -108,6 +108,8 @@ class DeviceInfo {
   /// esp32s3); null for firmware that does not say.
   String? get chipTarget {
     if (model.startsWith('wroom_esp32_')) return 'esp32'; // classic ESP32
+    // S3 with 8 MB octal PSRAM (N16R8 / N8R8): its own build
+    if (model.contains('_s3_n16r8_')) return 'esp32s3_n16r8';
     final m = RegExp(r'_(s2|s3|c3|c6)_').firstMatch(model);
     return m == null ? null : 'esp32${m.group(1)}';
   }
