@@ -1,0 +1,45 @@
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+ram              0x0000000000000000 0x0000000000000400 rw
+*default*        0x0000000000000000 0xffffffffffffffff
+
+Linker script and memory map
+
+
+.text           0x0000000000000000      0x238 load address 0x000000000000000c
+ *(.text)
+ .text          0x0000000000000000      0x238 CMakeFiles/ulp_main.dir/main.ulp.S.obj
+                0x0000000000000000                entry
+
+.data           0x0000000000000238        0x0 load address 0x0000000000000244
+                0x0000000000000238                . = ALIGN (0x4)
+ *(.data)
+ .data          0x0000000000000238        0x0 CMakeFiles/ulp_main.dir/main.ulp.S.obj
+
+.bss            0x0000000000000238       0x30 load address 0x0000000000000244
+                0x0000000000000238                . = ALIGN (0x4)
+ *(.bss)
+ .bss           0x0000000000000238       0x30 CMakeFiles/ulp_main.dir/main.ulp.S.obj
+                0x0000000000000238                magic
+                0x000000000000023c                heartbeat
+                0x0000000000000240                main_beat
+                0x0000000000000244                last_beat
+                0x0000000000000248                silent
+                0x000000000000024c                wdt_ticks
+                0x0000000000000250                wdt_resets
+                0x0000000000000254                wdt_fired
+                0x0000000000000258                sq_io
+                0x000000000000025c                sq_half
+                0x0000000000000260                sq_cnt
+                0x0000000000000264                sq_level
+
+.header         0x0000000000000268        0xc load address 0x0000000000000000
+                0x0000000000000268        0x4 LONG 0x706c75
+                0x000000000000026c        0x2 SHORT 0xc LOADADDR (.text)
+                0x000000000000026e        0x2 SHORT 0x238 SIZEOF (.text)
+                0x0000000000000270        0x2 SHORT 0x0 SIZEOF (.data)
+                0x0000000000000272        0x2 SHORT 0x30 SIZEOF (.bss)
+LOAD CMakeFiles/ulp_main.dir/main.ulp.S.obj
+OUTPUT(ulp_main.elf elf32-esp32ulp)

@@ -5,7 +5,7 @@
     "project_path":       "/Users/lev/esp/esp-idf-v5.5.6/components/bootloader/subproject",
     "idf_path":           "/Users/lev/esp/esp-idf-v5.5.6",
     "build_dir":          "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader",
-    "config_file":        "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/sdkconfig",
+    "config_file":        "/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/sdkconfig.esp32s3",
     "config_defaults":    "",
     "bootloader_elf":     "",
     "app_elf":            "bootloader.elf",

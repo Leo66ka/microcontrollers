@@ -1,0 +1,175 @@
+ПУТИ: ПРОШИВКИ, ДАМПЫ, ПРИЛОЖЕНИЯ, ИНСТРУМЕНТЫ (Mac и Win10)
+Составлено 16.11.2026. Пароли и токены сюда не записаны.
+
+Сокращения:
+  MAC = /Users/lev/Microcontrollers
+  WIN = C:\Users\USER\VS_CODE_PROJECTS\ESP32\Microcontrollers
+Win10: компьютер 192.168.0.222, пользователь USER (SSH и общая папка).
+
+
+1. ПРОЕКТ (git)
+---------------
+Mac:    /Users/lev/Microcontrollers
+Win10:  C:\Users\USER\VS_CODE_PROJECTS\ESP32\Microcontrollers
+GitHub: https://github.com/leovashka/Microcontrollers.git
+
+
+2. ПРОШИВКА RAPTURE (ESP-IDF, исходники)
+----------------------------------------
+Mac:    MAC/lolin-s2-mini-main/rapture
+Win10:  WIN\lolin-s2-mini-main\rapture
+
+Внутри:
+  main/                           код прошивки (модули mod_*.c, ULP в main/ulp/)
+  main/drv_catalog.json           описание модулей для приложения
+  CMakeLists.txt                  номер версии (PROJECT_VER)
+  partitions.csv                  разметка флеша 4 МБ (слоты по 1,5 МБ)
+  partitions_16mb.csv             разметка флеша 16 МБ для S3 N16R8 (слоты по 3 МБ)
+  sdkconfig.<чип>                 настройки сборки для каждого чипа
+  sdkconfig.defaults(.<чип>|.n16r8)
+  build_<чип>/                    папки сборки (esp32, esp32s2, esp32s3, esp32c3,
+                                  esp32c6, esp32s3_n16r8)
+  build_<чип>/rapture.bin         последняя собранная прошивка для обновления по Wi-Fi
+  build_<чип>/flash_args          что и по каким адресам писать кабелем
+
+Другие прошивки в той же папке lolin-s2-mini-main:
+  pump_controller/   ulp_blink/   zap_wizzarding/   micropython_backup/
+
+
+3. ГОТОВЫЕ ВЫПУСКИ ПРОШИВКИ (release)
+------------------------------------
+Mac:    MAC/lolin-s2-mini-main/rapture/release/<версия>/
+Win10:  WIN\lolin-s2-mini-main\rapture\release\<версия>\
+Версии: 1.0.7, 1.0.8, 1.0.9, 1.0.11, 1.0.12, 1.0.13, 1.0.14, 1.0.15 (последняя)
+(на Win10 есть ещё 1.0.10)
+
+В каждой папке:
+  rapture-<чип>-<версия>-ota.bin    обновление по Wi-Fi из приложения
+  rapture-<чип>-<версия>-full.bin   прошивка кабелем с адреса 0x0
+                                   (затирает настройки Wi-Fi и облака)
+  README.txt                       что нового, свободное место, что проверено
+Чипы: esp32, esp32s2, esp32s3, esp32s3_n16r8, esp32c3, esp32c6
+
+Последний выпуск:
+  Mac:   /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/release/1.0.15/
+  Win10: C:\Users\USER\VS_CODE_PROJECTS\ESP32\Microcontrollers\lolin-s2-mini-main\rapture\release\1.0.15\
+
+
+4. ДАМПЫ ФЛЕША И СОХРАНЁННЫЕ ПЛАТЫ
+---------------------------------
+Mac:
+
+  /Users/lev/Documents/tor-eef350_n16r8_2026-11-16/   (плата ESP32-S3 N16R8, tor-eef350)
+    eef350_flash_4MB_before_16mb_layout.bin        первые 4 МБ флеша до перехода на
+                                                   разметку 16 МБ (rapture 1.0.15)
+    eef350_nvs_0x9000.bin                          настройки (Wi-Fi, облако), адрес 0x9000
+    eef350_preset.json                             пресет платы
+    rapture-esp32s3_n16r8-1.0.15-full_16mb_layout.bin   то, что сейчас прошито кабелем
+
+  /Users/lev/Documents/s3_n16r8_micropython_2026-11-16/   (та же плата до rapture)
+    s3_n16r8_micropython_full_16MB.bin   весь флеш 16 МБ с MicroPython v1.24.1
+    files/                               файлы MicroPython из него
+    README.txt                           как вернуть MicroPython
+
+  /Users/lev/Documents/inverter_s3_mini1_2026-11-15/   (S3 mini с ботом инвертора, tor-mini1)
+    файлы MicroPython: main.py, boot.py, telegram_bot.py, MppSolar/, esp32s3mini.py/, new/
+    s2_micropython/s2_micropython_full_4MB.bin   дамп S2 с MicroPython (4 МБ)
+    s2_*_preset_*.json                           пресеты плат S2 tor-410422 и tor-ff1ff2
+    (secret.py содержит токен бота: никому не передавать)
+
+  /Users/lev/Microcontrollers/esp32s3mini2.py.7z   архив файлов S3 mini
+  /Users/lev/esp/2026/, /Users/lev/esp/lols2/      старые скрипты MicroPython
+
+Win10 (C:\Users\USER\VS_CODE_PROJECTS\):
+  boiler_esp32wroom_192.168.0.120_2026-11-13\boiler_esp32_flash_4MB.bin
+                                         дамп флеша котла (ESP32-WROOM, 192.168.0.120)
+                                         и его файлы: main.py, boot.py, PINS.txt, ...
+  boiler_esp32wroom_2026-11-14_displays\ скрипты дисплеев котла (disp.py, main.py)
+  Big ass led_2026-10-28_13-07.bin       дамп платы светодиодов
+  c6supermini_2026-10-27_06-53.bin       дамп C6 SuperMini
+  Lev s2mini_2026-10-27_06-53.bin        дамп S2 mini
+  backup_2026-11-10\                     резервная копия проекта на 10.11
+                                         (lolin-s2-mini-main, tears_of_rapture)
+  inverter_emulator_s2.py, PI18 EMULATOR fixed.py,
+  MPPsolar REALTIME EMULATOR_avt.py      эмуляторы инвертора
+
+
+5. ПРИЛОЖЕНИЕ TEARS OF RAPTURE (Flutter)
+----------------------------------------
+Исходники:
+  Mac:    MAC/tears_of_rapture         (код в lib/src/)
+  Win10:  WIN\tears_of_rapture
+
+Готовые сборки:
+  Mac (установлено): /Applications/Tears Of Rapture.app
+  Mac (сборка):      MAC/tears_of_rapture/build/macos/Build/Products/Release/Tears Of Rapture.app
+  Windows:           WIN\tears_of_rapture\out\windows\tears_of_rapture.exe
+                     (запускать из этой папки, рядом нужны dll и data\)
+  Windows (14.11):   WIN\tears_of_rapture\out\windows_14nov2026\
+  Android:           WIN\tears_of_rapture\out\tears_of_rapture.apk
+                     WIN\tears_of_rapture\out\tears_of_rapture_14nov2026.apk
+                     C:\Users\USER\VS_CODE_PROJECTS\TearsOfRapture.apk   (старая, 29.10)
+
+.BAT-ФАЙЛЫ СБОРКИ (только на Win10, на Mac их нет):
+
+  C:\Users\USER\VS_CODE_PROJECTS\ESP32\Microcontrollers\build_app.bat   (основной)
+    Делает git pull, потом собирает приложение для Windows (.exe) и Android (.apk)
+    и кладёт их в tears_of_rapture\out\windows\ и tears_of_rapture\out\tears_of_rapture.apk.
+    build_app.bat          - с git pull
+    build_app.bat nopull   - без git pull
+    Перед запуском закройте tears_of_rapture.exe, иначе сборка остановится.
+    Использует C:\flutter\bin и C:\Git\cmd.
+
+  C:\Users\USER\VS_CODE_PROJECTS\ESP32\Microcontrollers\maderealise.bat  (только .exe)
+    git status, git pull, flutter pub get, flutter build windows --release.
+    Готовый .exe остаётся в tears_of_rapture\build\windows\x64\runner\Release\
+    (в out\ не копирует; для .exe + .apk в out\ - build_app.bat).
+    Исправлен 16.11.2026: в первой строке был путь без обратных косых черт.
+
+  Прошивку rapture .bat-файлы не собирают: она собирается на Mac (раздел 6)
+  или из приложения (вкладка программ).
+
+
+6. ИНСТРУМЕНТЫ
+--------------
+Mac:
+  ESP-IDF 5.5.6:   /Users/lev/esp/esp-idf-v5.5.6
+                   (есть и /Users/lev/esp/esp-idf, другая версия)
+  Python для IDF:  /Users/lev/.espressif/python_env/idf5.5_py3.14_env
+  Flutter:         /Users/lev/flutter/bin/flutter
+
+  Включить ESP-IDF в терминале:
+    export IDF_PYTHON_ENV_PATH=~/.espressif/python_env/idf5.5_py3.14_env
+    export PATH="/opt/homebrew/opt/python@3.14/bin:$PATH"
+    . ~/esp/esp-idf-v5.5.6/export.sh
+
+  Сборка (в папке rapture):
+    idf.py -B build_<чип> -DIDF_TARGET=<чип> -DSDKCONFIG=sdkconfig.<чип> build
+    S3 N16R8:
+    idf.py -B build_esp32s3_n16r8 -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.esp32s3_n16r8 -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.n16r8" build
+
+Win10:
+  esptool:  C:\esptool\esptool-windows-amd64\esptool.exe
+  Flutter:  C:\flutter\bin\flutter.bat
+  Git:      C:\Git\cmd\git.exe
+  Android SDK: C:\Users\USER\AppData\Local\Android\sdk
+
+
+7. ПЛАТЫ (имя в сети / чип)
+---------------------------
+  tor-eef350   ESP32-S3 N16R8, 192.168.0.187, rapture 1.0.15, разметка 16 МБ
+  tor-mini1    ESP32-S3 mini, бот инвертора (MicroPython)
+  tor-410422   ESP32-S2, пресет инвертора и насоса (сеть Galaxy)
+  tor-ff1ff2   ESP32-S2, пресет инвертора и насоса (сеть Galaxy)
+  tor-11e5a8   ESP32-C3
+  котёл        ESP32-WROOM, 192.168.0.120 (MicroPython)
+Доступ к плате rapture: http://<ip>/api (POST {"cmd":"info"}), обновление: POST http://<ip>/ota
+Точка доступа платы: TOR-<id>, адрес 192.168.4.1
+
+
+8. ПЕРЕПИСКА
+------------
+  MAC/2026-11-16.txt   весь чат 11–16.11.2026 текстом
+  MAC/2026-10-28-135608-set-up-git-source-control-i-coldnt-find-git-clo.txt   чат от 28.10
+  Полный журнал Claude Code:
+  /Users/lev/.claude/projects/-Users-lev-Microcontrollers/cadc7554-b31b-4efa-9a5b-438f63625039.jsonl

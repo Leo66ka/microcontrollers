@@ -28205,10 +28205,7 @@
                         "help": "Set the number of WiFi static TX buffers. Each buffer takes approximately 1.6KB of RAM.\nThe static RX buffers are allocated when esp_wifi_init() is called, they are not released\nuntil esp_wifi_deinit() is called.\n\nFor each transmitted data frame from the higher layer TCP/IP stack, the WiFi driver makes a\ncopy of it in a TX buffer.  For some applications especially UDP applications, the upper\nlayer can deliver frames faster than WiFi layer can transmit. In these cases, we may run out\nof TX buffers.",
                         "id": "ESP_WIFI_STATIC_TX_BUFFER_NUM",
                         "name": "ESP_WIFI_STATIC_TX_BUFFER_NUM",
-                        "range": [
-                            1,
-                            64
-                        ],
+                        "range": null,
                         "title": "Max number of WiFi static TX buffers",
                         "type": "int"
                     },
@@ -28218,10 +28215,7 @@
                         "help": "Set the number of WiFi cache TX buffer number.\n\nFor each TX packet from uplayer, such as LWIP etc, WiFi driver needs to allocate a static TX\nbuffer and makes a copy of uplayer packet. If WiFi driver fails to allocate the static TX buffer,\nit caches the uplayer packets to a dedicated buffer queue, this option is used to configure the\nsize of the cached TX queue.",
                         "id": "ESP_WIFI_CACHE_TX_BUFFER_NUM",
                         "name": "ESP_WIFI_CACHE_TX_BUFFER_NUM",
-                        "range": [
-                            0,
-                            128
-                        ],
+                        "range": null,
                         "title": "Max number of WiFi cache TX buffers",
                         "type": "int"
                     },
@@ -28231,7 +28225,10 @@
                         "help": "Set the number of WiFi dynamic TX buffers. The size of each dynamic TX buffer is not fixed,\nit depends on the size of each transmitted data frame.\n\nFor each transmitted frame from the higher layer TCP/IP stack, the WiFi driver makes a copy\nof it in a TX buffer. For some applications, especially UDP applications, the upper layer\ncan deliver frames faster than WiFi layer can transmit. In these cases, we may run out of TX\nbuffers.",
                         "id": "ESP_WIFI_DYNAMIC_TX_BUFFER_NUM",
                         "name": "ESP_WIFI_DYNAMIC_TX_BUFFER_NUM",
-                        "range": null,
+                        "range": [
+                            1,
+                            128
+                        ],
                         "title": "Max number of WiFi dynamic TX buffers",
                         "type": "int"
                     },
@@ -40486,6 +40483,16 @@
                                 "name": "TINYUSB_NCM_IN_NTB_BUFF_MAX_SIZE",
                                 "range": null,
                                 "title": "NCM NTB Buffer size for transmission size",
+                                "type": "int"
+                            },
+                            {
+                                "children": [],
+                                "depends_on": "TINYUSB_NET_MODE_NCM",
+                                "help": "Link speed in bit/s reported to the host in the NCM CONNECTION_SPEED_CHANGE\nnotification, for both directions. Hosts use it to rank the interface\n(Windows derives the route metric from it); it does not limit the transfer rate.\nSet to 0 to report the USB bus speed (12 Mbit/s for Full-Speed, 480 Mbit/s for High-Speed).",
+                                "id": "TINYUSB_NCM_LINK_BITRATE",
+                                "name": "TINYUSB_NCM_LINK_BITRATE",
+                                "range": null,
+                                "title": "NCM link speed in bit/s advertised to the host",
                                 "type": "int"
                             }
                         ],

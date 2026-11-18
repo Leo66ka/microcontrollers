@@ -1,0 +1,2 @@
+source /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/gdbinit/symbols
+source /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s2/gdbinit/connect

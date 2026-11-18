@@ -1,0 +1,32 @@
+{
+  "name": "Бойлер ESP32",
+  "pins": [
+    {"type": "i2c", "gpio": [21, 22], "label": "Экран OLED", "device": "ssd1306", "addr": 60},
+    {"type": "out", "gpio": 13, "label": "Реле бойлера"}
+  ],
+  "signals": [
+    {"id": "boiler", "name": "Бойлер", "icon": "water_heater", "kind": "bool",
+     "src": {"type": "module", "module": "boiler", "out": "on"}, "bind": [{"pin": 13}]},
+    {"id": "amps", "name": "Ток", "icon": "bolt", "kind": "value", "unit": "А", "decimals": 2,
+     "src": {"type": "module", "module": "cur", "out": "amps"}},
+    {"id": "watts", "name": "Мощность", "icon": "bolt", "kind": "value", "unit": "Вт", "decimals": 0,
+     "src": {"type": "module", "module": "cur", "out": "watts"}},
+    {"id": "kwh", "name": "Энергия", "icon": "bolt", "kind": "value", "unit": "кВт·ч", "decimals": 2,
+     "src": {"type": "module", "module": "cur", "out": "kwh"}}
+  ],
+  "modules": [
+    {"id": "boiler", "type": "channel", "name": "Бойлер", "icon": "water_heater",
+     "priority": "absolute", "start": "last",
+     "schedule": {"enabled": true, "on": "08:30", "off": "17:00"}},
+    {"id": "cur", "type": "current", "name": "Ток бойлера (ACS758 50 А)", "pin": 34,
+     "sensor": "custom", "mv_per_a": 40, "divider": 1, "mode": "ac", "volts": 220, "interval_ms": 1000},
+    {"id": "lcd", "type": "lcd", "name": "LCD 20x4",
+     "rs": 15, "en": 0, "rw": 2, "bl": 23, "d4": 16, "d5": 17, "d6": 18, "d7": 19,
+     "cols": 20, "rows": 4, "content": "lines",
+     "line1": "Бойлер {boiler}  {hm}",
+     "line2": "Ток {amps} {watts}",
+     "line3": "Энергия {kwh}",
+     "line4": "{ip}"},
+    {"id": "ulp", "type": "ulp_square", "name": "Сторож ULP", "pin": 25, "freq": 1}
+  ]
+}

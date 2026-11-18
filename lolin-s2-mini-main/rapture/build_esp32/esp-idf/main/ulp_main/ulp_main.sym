@@ -1,0 +1,29 @@
+
+Symbol table '.symtab' contains 26 entries:
+   Num:    Value  Size Type    Bind   Vis      Ndx Name
+     0: 00000000     0 NOTYPE  LOCAL  DEFAULT  UND 
+     1: 00000000     0 SECTION LOCAL  DEFAULT    1 .text
+     2: 00000238     0 SECTION LOCAL  DEFAULT    2 .data
+     3: 00000238     0 SECTION LOCAL  DEFAULT    3 .bss
+     4: 00000268     0 SECTION LOCAL  DEFAULT    4 .header
+     5: 00000000     0 FILE    LOCAL  DEFAULT  ABS main.ulp.S.obj
+     6: 00000048     0 NOTYPE  LOCAL  DEFAULT    1 beat_same
+     7: 000000a0     0 NOTYPE  LOCAL  DEFAULT    1 square
+     8: 0000005c     0 NOTYPE  LOCAL  DEFAULT    1 silent_max
+     9: 00000114     0 NOTYPE  LOCAL  DEFAULT    1 done
+    10: 00000108     0 NOTYPE  LOCAL  DEFAULT    1 to_low
+    11: 00000118     0 NOTYPE  LOCAL  DEFAULT    1 set_high
+    12: 000001a8     0 NOTYPE  LOCAL  DEFAULT    1 set_low
+    13: 00000000     0 NOTYPE  GLOBAL DEFAULT    1 entry
+    14: 00000258     0 NOTYPE  GLOBAL DEFAULT    3 sq_io
+    15: 00000240     0 NOTYPE  GLOBAL DEFAULT    3 main_beat
+    16: 00000264     0 NOTYPE  GLOBAL DEFAULT    3 sq_level
+    17: 00000250     0 NOTYPE  GLOBAL DEFAULT    3 wdt_resets
+    18: 00000244     0 NOTYPE  GLOBAL DEFAULT    3 last_beat
+    19: 0000024c     0 NOTYPE  GLOBAL DEFAULT    3 wdt_ticks
+    20: 00000260     0 NOTYPE  GLOBAL DEFAULT    3 sq_cnt
+    21: 00000238     0 NOTYPE  GLOBAL DEFAULT    3 magic
+    22: 00000254     0 NOTYPE  GLOBAL DEFAULT    3 wdt_fired
+    23: 0000023c     0 NOTYPE  GLOBAL DEFAULT    3 heartbeat
+    24: 00000248     0 NOTYPE  GLOBAL DEFAULT    3 silent
+    25: 0000025c     0 NOTYPE  GLOBAL DEFAULT    3 sq_half

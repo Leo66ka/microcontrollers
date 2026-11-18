@@ -2,7 +2,7 @@
 ENTRY(reset_vector)
 MEMORY
 {
-    ram(RW) : ORIGIN = 0, LENGTH = 4096
+    ram(RW) : ORIGIN = 0, LENGTH = 5120
 }
 SECTIONS
 {

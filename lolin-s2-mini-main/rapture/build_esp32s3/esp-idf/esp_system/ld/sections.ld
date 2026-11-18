@@ -559,9 +559,20 @@ SECTIONS
  . = ALIGN(8); 
  _bss_start = ABSOLUTE(.);
     
- *(EXCLUDE_FILE(*libbt.a *libbtdm_app.a *liblwip.a *libnet80211.a *libpp.a *libwpa_supplicant.a) .bss EXCLUDE_FILE(*libbt.a *libbtdm_app.a *liblwip.a *libnet80211.a *libpp.a *libwpa_supplicant.a) .bss.*)
+ *(EXCLUDE_FILE(*libbt.a *libbtdm_app.a) .bss EXCLUDE_FILE(*libbt.a *libbtdm_app.a) .bss.*)
  *(.dynbss .dynsbss .gnu.linkonce.b .gnu.linkonce.b.* .gnu.linkonce.sb .gnu.linkonce.sb.* .gnu.linkonce.sb2 .gnu.linkonce.sb2.* .sbss .sbss.* .sbss2 .sbss2.* .scommon .share.mem)
- *(EXCLUDE_FILE(*libbt.a *libbtdm_app.a *liblwip.a *libnet80211.a *libpp.a *libwpa_supplicant.a) COMMON)
+ *(.ext_ram.bss .ext_ram.bss.*)
+ *(EXCLUDE_FILE(*libbt.a *libbtdm_app.a) COMMON)
+ . = ALIGN(4);
+ _bt_bss_start = ABSOLUTE(.);
+ *libbt.a:(.bss .bss.*)
+ . = ALIGN(4);
+ _bt_bss_end = ABSOLUTE(.);
+ . = ALIGN(4);
+ _bt_common_start = ABSOLUTE(.);
+ *libbt.a:(COMMON)
+ . = ALIGN(4);
+ _bt_common_end = ABSOLUTE(.);
  . = ALIGN(4);
  _bt_controller_bss_start = ABSOLUTE(.);
  *libbtdm_app.a:(.bss .bss.*)
@@ -808,35 +819,6 @@ SECTIONS
     . = ORIGIN(extern_ram_seg);
     . = . + (_rodata_reserved_end - _flash_rodata_dummy_start);
     . = ALIGN (0x10000);
-  } > extern_ram_seg
-  /* This section holds .ext_ram.bss data, and will be put in PSRAM */
-  .ext_ram.bss (NOLOAD) :
-  {
-    _ext_ram_bss_start = ABSOLUTE(.);
-    
- *(.ext_ram.bss .ext_ram.bss.*)
- . = ALIGN(4);
- _bt_bss_start = ABSOLUTE(.);
- *libbt.a:(.bss .bss.*)
- . = ALIGN(4);
- _bt_bss_end = ABSOLUTE(.);
- . = ALIGN(4);
- _bt_common_start = ABSOLUTE(.);
- *libbt.a:(COMMON)
- . = ALIGN(4);
- _bt_common_end = ABSOLUTE(.);
- *liblwip.a:(.bss .bss.*)
- *liblwip.a:(COMMON)
- *libnet80211.a:(.bss .bss.*)
- *libnet80211.a:(COMMON)
- *libpp.a:(.bss .bss.*)
- *libpp.a:(COMMON)
- *libwpa_supplicant.a:(.bss .bss.*)
- *libwpa_supplicant.a:(COMMON)
- mutable[extern_ram]
-    
- . = ALIGN(4); 
- _ext_ram_bss_end = ABSOLUTE(.);
   } > extern_ram_seg
   /* Marks the end of IRAM code segment */
   .iram0.text_end (NOLOAD) :

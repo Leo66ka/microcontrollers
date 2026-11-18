@@ -1,0 +1,26 @@
+Command: ninja all
+[1/15] Performing build step for 'ulp_main'
+ninja: no work to do.
+[2/12] No install step for 'ulp_main'
+[3/12] Completed 'ulp_main'
+[4/12] Performing build step for 'bootloader'
+[1/1] cd /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32/bootloader/esp-idf/esptool_py && /Users/lev/.espressif/python_env/idf5.5_py3.14_env/bin/python /Users/lev/esp/esp-idf-v5.5.6/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x1000 /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32/bootloader/bootloader.bin
+Bootloader binary size 0x6060 bytes. 0xfa0 bytes (14%) free.
+[5/12] No install step for 'bootloader'
+[6/12] Completed 'bootloader'
+[7/12] Building C object esp-idf/main/CMakeFiles/__idf_main.dir/mod_triac.c.obj
+/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/main/mod_triac.c: In function 'tr_out':
+/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/main/mod_triac.c:116:11: warning: unused variable 's' [-Wunused-variable]
+  116 |     tr_t *s = st;
+      |           ^
+[8/12] Linking C static library esp-idf/main/libmain.a
+[9/12] Generating esp-idf/esp_system/ld/sections.ld
+[10/12] Linking CXX executable rapture.elf
+[11/12] Generating binary image from built executable
+esptool.py v4.13.0
+Creating esp32 image...
+Merged 2 ELF sections
+Successfully created esp32 image.
+Generated /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32/rapture.bin
+[12/12] cd /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32/esp-idf/esptool_py && /Users/lev/.espressif/python_env/idf5.5_py3.14_env/bin/python /Users/lev/esp/esp-idf-v5.5.6/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32/partition_table/partition-table.bin /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32/rapture.bin
+rapture.bin binary size 0x12a4b0 bytes. Smallest app partition is 0x180000 bytes. 0x55b50 bytes (22%) free.

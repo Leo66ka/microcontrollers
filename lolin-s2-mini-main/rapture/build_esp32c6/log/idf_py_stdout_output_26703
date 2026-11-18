@@ -1,0 +1,23 @@
+Command: ninja all
+[1/9] Performing build step for 'bootloader'
+[1/1] cd /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32c6/bootloader/esp-idf/esptool_py && /Users/lev/.espressif/python_env/idf5.5_py3.14_env/bin/python /Users/lev/esp/esp-idf-v5.5.6/components/partition_table/check_sizes.py --offset 0x8000 bootloader 0x0 /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32c6/bootloader/bootloader.bin
+Bootloader binary size 0x4d90 bytes. 0x3270 bytes (39%) free.
+[2/9] No install step for 'bootloader'
+[3/9] Completed 'bootloader'
+[4/9] Building C object esp-idf/main/CMakeFiles/__idf_main.dir/mod_triac.c.obj
+/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/main/mod_triac.c: In function 'tr_out':
+/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/main/mod_triac.c:116:11: warning: unused variable 's' [-Wunused-variable]
+  116 |     tr_t *s = st;
+      |           ^
+[5/9] Linking C static library esp-idf/main/libmain.a
+[6/9] Generating esp-idf/esp_system/ld/sections.ld
+[7/9] Linking CXX executable rapture.elf
+[8/9] Generating binary image from built executable
+esptool.py v4.13.0
+Creating esp32c6 image...
+Merged 3 ELF sections
+Successfully created esp32c6 image.
+Generated /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32c6/rapture.bin
+[9/9] cd /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32c6/esp-idf/esptool_py && /Users/lev/.espressif/python_env/idf5.5_py3.14_env/bin/python /Users/lev/esp/esp-idf-v5.5.6/components/partition_table/check_sizes.py --offset 0x8000 partition --type app /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32c6/partition_table/partition-table.bin /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32c6/rapture.bin
+rapture.bin binary size 0x17b630 bytes. Smallest app partition is 0x180000 bytes. 0x49d0 bytes (1%) free.
+Warning: The smallest app partition is nearly full (1% free space left)!

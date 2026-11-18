@@ -275,7 +275,7 @@ PYTHON:UNINITIALIZED=/Users/lev/.espressif/python_env/idf5.5_py3.14_env/bin/pyth
 PYTHON_DEPS_CHECKED:UNINITIALIZED=1
 
 //No help, variable specified on the command line.
-SDKCONFIG:UNINITIALIZED=/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/sdkconfig
+SDKCONFIG:UNINITIALIZED=/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/sdkconfig.esp32s3
 
 //Value Computed by CMake
 bootloader_BINARY_DIR:STATIC=/Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3/bootloader

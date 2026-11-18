@@ -1,0 +1,11 @@
+Command: cmake -G Ninja -B /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture/build_esp32s3 -DPYTHON_DEPS_CHECKED=1 -DPYTHON=/Users/lev/.espressif/python_env/idf6.2_py3.11_env/bin/python -DESP_PLATFORM=1 -DIDF_TARGET=esp32s3 -DSDKCONFIG=sdkconfig.esp32s3 -DCCACHE_ENABLE=False -DCONFIGDEP_ENABLE=True /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture
+CMake Error at /Users/lev/esp/esp-idf/tools/cmake/build.cmake:392 (message):
+  Failed to resolve component 'json' required by component 'main': unknown
+  name.
+Call Stack (most recent call first):
+  /Users/lev/esp/esp-idf/tools/cmake/build.cmake:435 (__build_resolve_and_add_req)
+  /Users/lev/esp/esp-idf/tools/cmake/build.cmake:779 (__build_expand_requirements)
+  /Users/lev/esp/esp-idf/tools/cmake/project.cmake:904 (idf_build_process)
+  CMakeLists.txt:8 (project)
+
+
