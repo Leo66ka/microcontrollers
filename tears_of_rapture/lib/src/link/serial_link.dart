@@ -116,7 +116,12 @@ class SerialLink implements ControllerLink {
   late final Timer _poll;
   final _queue = SerialQueue();
   final _pending = <int, Completer<dynamic>>{};
-  final _decoder = const Utf8Decoder(allowMalformed: true);
+  /// One decoder for the whole stream: a letter split between two USB reads
+  /// is kept until its second half comes, instead of turning into garbage.
+  final _decoded = StringBuffer();
+  late final _decoder = const Utf8Decoder(
+    allowMalformed: true,
+  ).startChunkedConversion(StringConversionSink.fromStringSink(_decoded));
   final _logCtrl = StreamController<String>.broadcast();
   String _buf = '';
   int _nextId = 1;
@@ -156,7 +161,9 @@ class SerialLink implements ControllerLink {
   }
 
   void _onData(Uint8List data) {
-    _buf += _decoder.convert(data);
+    _decoder.add(data);
+    _buf += _decoded.toString();
+    _decoded.clear();
     int nl;
     while ((nl = _buf.indexOf('\n')) >= 0) {
       final line = _buf
