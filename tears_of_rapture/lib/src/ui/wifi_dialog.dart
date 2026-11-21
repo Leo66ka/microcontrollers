@@ -246,11 +246,13 @@ class _WifiDialogState extends State<WifiDialog> {
               ],
               const SizedBox(height: 8),
               TextField(
+                contextMenuBuilder: nativeTextMenu,
                 controller: _ssid,
                 decoration: const InputDecoration(labelText: 'Имя сети (SSID)'),
                 onChanged: (_) => setState(() {}),
               ),
               TextField(
+                contextMenuBuilder: nativeTextMenu,
                 controller: _pass,
                 obscureText: !_showPass,
                 onChanged: (_) => setState(() {}),
