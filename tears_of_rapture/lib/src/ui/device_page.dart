@@ -12,6 +12,7 @@ import '../link/serial_link.dart';
 import '../firmware.dart';
 import '../link/link.dart';
 import '../models.dart';
+import '../online_releases.dart';
 import 'programs_page.dart';
 import 'pins_card.dart';
 import 'rapture/led_studio.dart';
@@ -1625,6 +1626,125 @@ class _FirmwareCardState extends State<_FirmwareCard> {
 
   PumpDevice get d => widget.device;
 
+  OnlineRelease? _online;
+  String? _onlineErr;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOnline();
+  }
+
+  Future<void> _loadOnline({bool force = false}) async {
+    try {
+      final r = await OnlineRelease.latest(force: force);
+      if (mounted) {
+        setState(() {
+          _online = r;
+          _onlineErr = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _onlineErr = 'нет связи с выпусками в интернете');
+      }
+    }
+  }
+
+  Future<void> _updateOnline(OnlineRelease r, String url) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Обновить до ${r.version}?'),
+        content: Text(
+          'Контроллер «${d.name}» сам скачает rapture ${r.version} из интернета и перезагрузится. '
+          'Работает и через облако, из любого места.\n\n'
+          'Насосом всё это время управляет ULP. Если новая прошивка не запустится или не подключится к Wi-Fi, '
+          'контроллер сам вернёт прежнюю.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Обновить'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final msg = await d.updateFromUrl(url, r.version);
+      if (mounted) {
+        setState(() {
+          _result = msg;
+          _resultOk = true;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _result = '$e';
+          _resultOk = false;
+        });
+      }
+    }
+  }
+
+  Widget _onlineRow(ThemeData t, DeviceInfo? info) {
+    final r = _online;
+    if (info == null || info.project != 'rapture') {
+      return const SizedBox.shrink();
+    }
+    if (r == null) {
+      return _onlineErr == null
+          ? const SizedBox.shrink()
+          : Text(_onlineErr!, style: t.textTheme.bodySmall);
+    }
+    final target = info.chipTarget;
+    final url = target == null ? null : r.urlFor(target);
+    final newer = compareVersions(r.version, info.fw) > 0;
+    // "ota_url" is in rapture 1.0.16 and later
+    final can = compareVersions(info.fw, '1.0.16') >= 0;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          KV(
+            'В интернете',
+            '${r.version}${r.date.isEmpty ? '' : ' от ${r.date}'}',
+          ),
+          if (!newer)
+            Text(
+              'На контроллере последняя версия.',
+              style: t.textTheme.bodySmall,
+            )
+          else if (url == null)
+            Text(
+              'Для этой платы (${target ?? '?'}) файла в выпуске нет.',
+              style: t.textTheme.bodySmall,
+            )
+          else if (!can)
+            Text(
+              'Обновление из интернета умеет rapture 1.0.16 и новее: эту плату один раз обновите по Wi-Fi или кабелю.',
+              style: t.textTheme.bodySmall?.copyWith(
+                color: t.colorScheme.tertiary,
+              ),
+            )
+          else
+            FilledButton.icon(
+              onPressed: d.link == null ? null : () => _updateOnline(r, url),
+              icon: const Icon(Icons.cloud_download),
+              label: Text('Обновить через интернет до ${r.version}'),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _pick() async {
     const group = XTypeGroup(label: 'Прошивка ESP32', extensions: ['bin']);
     final file = await openFile(
@@ -1726,6 +1846,7 @@ class _FirmwareCardState extends State<_FirmwareCard> {
               ),
             const SizedBox(height: 8),
           ],
+          if (!busy) _onlineRow(t, info),
           if (busy) ...[
             Text(d.otaStage!, style: t.textTheme.titleSmall),
             const SizedBox(height: 6),

@@ -69,6 +69,8 @@ class DeviceInfo {
       otaPending = _s(_m(j['ota'])['state']) == 'pending_verify',
       otaRolledBack = _b(_m(j['ota'])['last_update_rolled_back']),
       otaMaxSize = _i(_m(j['ota'])['max_size']),
+      otaProgressPct = _i(_m(j['ota'])['progress']),
+      otaUrlState = _s(_m(j['ota'])['url_state']),
       resetReason = _s(j['reset_reason']),
       freeHeap = _i(j['free_heap']),
       cloud = j['cloud'] is Map ? (j['cloud'] as Map) : null,
@@ -90,6 +92,9 @@ class DeviceInfo {
   final bool
   otaRolledBack; // the last update failed and the old firmware came back
   final int otaMaxSize;
+  final int otaProgressPct; // 0..100 while an update is being received, -1 idle
+  final String
+  otaUrlState; // last "ota_url": downloading / installed ... / why it failed
   final String resetReason;
 
   /// Hang protection: watchdogs and the last hang ("last_hang": reason, log).

@@ -855,6 +855,86 @@ class PumpDevice extends ChangeNotifier {
 
   bool get canUpdateOverWifi => _wifi is HttpLink && hasWifi;
 
+  /// The board downloads [url] itself ("ota_url", rapture 1.0.16+), over any
+  /// link: Wi-Fi or the cloud. Waits for the reboot and the new [version].
+  Future<String> updateFromUrl(String url, String version) async {
+    void stage(String s, [double p = 0]) {
+      otaStage = s;
+      otaProgress = p;
+      notifyListeners();
+    }
+
+    final oldFw = info?.fw ?? '';
+    try {
+      stage('Плата скачивает прошивку', 0);
+      addAppLog('OTA по ссылке: $url');
+      await command(
+        'ota_url',
+        args: {'url': url},
+        timeout: const Duration(seconds: 15),
+      );
+      final deadline = DateTime.now().add(const Duration(minutes: 5));
+      var rebooting = false;
+      DeviceInfo? got;
+      while (DateTime.now().isBefore(deadline)) {
+        await Future.delayed(const Duration(seconds: 3));
+        final l = link;
+        if (l == null) {
+          stage('Ждём контроллер…', 1);
+          continue;
+        }
+        try {
+          final d = await l.request(
+            'info',
+            timeout: const Duration(seconds: 5),
+          );
+          if (d is! Map) continue;
+          got = DeviceInfo.fromJson(d.cast<String, dynamic>());
+          info = got;
+          final st = got.otaUrlState;
+          if (!rebooting && got.otaProgressPct >= 0 && st == 'downloading') {
+            stage('Плата скачивает прошивку', got.otaProgressPct / 100);
+            continue;
+          }
+          if (!rebooting &&
+              st.isNotEmpty &&
+              st != 'downloading' &&
+              !st.startsWith('installed')) {
+            throw LinkException('плата не смогла обновиться: $st');
+          }
+          if (got.fw == version && !got.otaPending) break; // confirmed
+          if (got.fw == version) {
+            stage('Новая прошивка проверяет себя (ULP, Wi-Fi)…', 1);
+          } else if (got.otaRolledBack && got.fw == oldFw && rebooting) {
+            break;
+          }
+        } on LinkException {
+          rethrow;
+        } catch (_) {
+          rebooting = true;
+          stage('Контроллер перезагружается…', 1);
+        }
+      }
+      if (got != null && got.fw == version) {
+        final msg =
+            'Прошивка обновлена из интернета: ${got.fw}'
+            '${got.otaPending ? ', ещё проверяется' : ''}';
+        addAppLog('OTA: $msg');
+        return msg;
+      }
+      if (got != null && got.otaRolledBack) {
+        throw LinkException(
+          'новая прошивка не прошла проверку, контроллер вернул прежнюю (${got.fw})',
+        );
+      }
+      throw LinkException('за 5 минут контроллер не показал версию $version');
+    } finally {
+      otaStage = null;
+      otaProgress = 0;
+      notifyListeners();
+    }
+  }
+
   /// Sends [img] over Wi-Fi, waits for the reboot and checks the new version runs.
   /// Returns a human-readable result; throws on failure.
   Future<String> updateFirmware(
