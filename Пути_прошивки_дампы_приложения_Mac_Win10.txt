@@ -66,7 +66,11 @@ Mac:
     eef350_preset.json                             пресет платы
     rapture-esp32s3_n16r8-1.0.15-full_16mb_layout.bin   то, что сейчас прошито кабелем
 
-  /Users/lev/Documents/s3_n16r8_micropython_2026-11-16/   (та же плата до rapture)
+  /Users/lev/Documents/tor-556270_s2_2026-11-21/   (плата ESP32-S2 mini, tor-556270)
+    tor-556270_flash_4MB_fw1.0.0.bin   весь флеш 4 МБ с rapture 1.0.0, до обновления до 1.0.15
+                                       (пресет не сохранялся, работала на стандартном)
+
+  /Users/lev/Documents/s3_n16r8_micropython_2026-11-16/   (плата tor-eef350 до rapture)
     s3_n16r8_micropython_full_16MB.bin   весь флеш 16 МБ с MicroPython v1.24.1
     files/                               файлы MicroPython из него
     README.txt                           как вернуть MicroPython
@@ -162,6 +166,7 @@ Win10:
   tor-410422   ESP32-S2, пресет инвертора и насоса (сеть Galaxy)
   tor-ff1ff2   ESP32-S2, пресет инвертора и насоса (сеть Galaxy)
   tor-11e5a8   ESP32-C3
+  tor-556270   ESP32-S2 mini, rapture 1.0.15 (с 21.11), сеть Honor9
   котёл        ESP32-WROOM, 192.168.0.120 (MicroPython)
 Доступ к плате rapture: http://<ip>/api (POST {"cmd":"info"}), обновление: POST http://<ip>/ota
 Точка доступа платы: TOR-<id>, адрес 192.168.4.1
