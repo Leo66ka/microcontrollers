@@ -69,7 +69,7 @@ static const char CATALOG[] =
     "unit\":\"с\",\"default\":0,\"help\":\"0 = без ограничения\"},{\"key\":\"debounce_ms\",\"label\":\"Антидребезг входов"
     "\",\"kind\":\"int\",\"unit\":\"мс\",\"default\":300},{\"key\":\"level.signal\",\"label\":\"Низкий уровень: сигнал-числ"
     "о\",\"kind\":\"signal\",\"filter\":\"value\"},{\"key\":\"level.min\",\"label\":\"Ниже этого → выкл\",\"kind\":\"float\",\""
-    "default\":0,\"help\":\"0 = выкл\"},{\"key\":\"level.delay_s\",\"label\":\"…дольше\",\"kind\":\"float\",\"unit\":\"с\",\"de"
+    "default\":0,\"help\":\"0 = выкл; пока ниже, пауза не истекает (насос ждёт уровень, потом всю паузу)\"},{\"key\":\"level.delay_s\",\"label\":\"…дольше\",\"kind\":\"float\",\"unit\":\"с\",\"de"
     "fault\":5}],\"outs\":[{\"name\":\"on\",\"label\":\"Насос включён\",\"value\":false},{\"name\":\"pressure\",\"label\":\"Д"
     "авление есть\",\"value\":false},{\"name\":\"button\",\"label\":\"Кнопка нажата\",\"value\":false},{\"name\":\"state\""
     ",\"label\":\"Вход состояния\",\"value\":false},{\"name\":\"running\",\"label\":\"Работает\",\"value\":false},{\"name\""

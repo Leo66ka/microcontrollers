@@ -16,7 +16,9 @@
  *   - Optional low level: the analog level on GPIO13 (measured by the main CPU,
  *     written to adc_mv) below adc_min_mv for adc_delay_ms -> pump disabled,
  *     like "no pressure". Ignored during runs started by the button or the app,
- *     and while the value is stale (main CPU not updating it).
+ *     and while the value is stale (main CPU not updating it). While the level
+ *     stays low the pause after a shutdown does not run out: the pump restarts
+ *     a full pause_ms after the level is back.
  *
  * Always running (also without the pump module), two more jobs:
  *   - watchdog of the main CPU: it bumps main_beat while it is healthy; no beat
@@ -557,6 +559,9 @@ int main(void)
                 }
             }
         } else if (s_phase == PHASE_STOPPED && act_pause_ms) {
+            /* low analog level: the pause does not run out until the level is back,
+             * then it counts in full (e.g. dark -> no start; full pause after dawn) */
+            if (act_adc_min_mv && fresh && adc_mv < act_adc_min_mv) s_timer = 0;
             if (s_timer >= act_pause_ms) {
                 start(START_AUTO);
             } else {
