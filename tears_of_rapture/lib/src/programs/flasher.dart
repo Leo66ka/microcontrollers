@@ -700,7 +700,9 @@ def fail(e):
     os._exit(3)  # closing a frozen port can hang: leave without it
 
 def read_chunk(esp, off, ln):
-    esp.check_command("read flash", esp.ESP_CMDS["READ_FLASH"],
+    # esptool 4 keeps the opcodes in ESP_CMDS, esptool 5 as ESP_READ_FLASH
+    op = esp.ESP_CMDS["READ_FLASH"] if hasattr(esp, "ESP_CMDS") else esp.ESP_READ_FLASH
+    esp.check_command("read flash", op,
                       struct.pack("<IIII", off, ln, BLOCK, 1))
     data = b""
     while len(data) < ln:
