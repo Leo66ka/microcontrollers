@@ -126,7 +126,8 @@ static void snapshot_state(TickType_t now)
                      (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024));
     for (int t = 0; t < HB_COUNT && w > 0 && (size_t)w < n; t++) {
         if (!s_beat[t]) continue;
-        unsigned ms = (unsigned)((now - s_beat[t]) * portTICK_PERIOD_MS);
+        int32_t d = (int32_t)(now - s_beat[t]);
+        unsigned ms = d > 0 ? (unsigned)d * portTICK_PERIOD_MS : 0;
         w += snprintf(p + w, n - w, " · %s %u.%u", SHORT[t], ms / 1000, ms % 1000 / 100);
     }
 }
@@ -139,7 +140,9 @@ static void supervisor(void *arg)
         TickType_t now = xTaskGetTickCount();
         for (int t = 0; t < HB_COUNT; t++) {
             TickType_t b = s_beat[t];
-            if (b && now - b > pdMS_TO_TICKS(LIMIT_MS[t])) {
+            /* signed: the task may beat after `now` was read (b > now); unsigned
+             * that was ~49 days of "silence" and a needless restart */
+            if (b && (int32_t)(now - b) > (int32_t)pdMS_TO_TICKS(LIMIT_MS[t])) {
                 char why[100];
                 snprintf(why, sizeof(why), "завис: %s, молчит %u с", NAMES[t], (unsigned)((now - b) * portTICK_PERIOD_MS / 1000));
                 restart_for(why);

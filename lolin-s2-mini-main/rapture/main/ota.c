@@ -14,6 +14,12 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_app_format.h"
+#include "esp_crt_bundle.h"
+#include "esp_heap_caps.h"
+#include "esp_http_client.h"
+#include "freertos/idf_additions.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -61,6 +67,35 @@ static esp_err_t reply(httpd_req_t *req, bool ok, const char *msg, const esp_app
     return e;
 }
 
+/* The first chunk of an image holds its header and app description: NULL if it is
+ * a rapture image for this chip (or any program with allow_other), else why not. */
+static const char *check_image(const char *buf, int len, bool allow_other, esp_app_desc_t *out)
+{
+    const size_t desc_off = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t);
+    if (len < (int)(desc_off + sizeof(esp_app_desc_t)) || (uint8_t)buf[0] != ESP_IMAGE_HEADER_MAGIC)
+        return "not an ESP32 firmware image";
+    const esp_image_header_t *ih = (const esp_image_header_t *)buf;
+    if (ih->chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID) return "firmware is for another chip";
+    memcpy(out, buf + desc_off, sizeof(*out));
+    if (out->magic_word != ESP_APP_DESC_MAGIC_WORD) return "image has no app description";
+    const esp_app_desc_t *me = esp_app_get_description();
+    if (strncmp(out->project_name, me->project_name, sizeof(out->project_name)) != 0 && !allow_other)
+        return "different program: confirm in the app to install it";   /* /ota?allow_other=1 */
+    return NULL;
+}
+
+/* An update arriving proves the network works: confirm a firmware still on probation
+ * (otherwise esp_ota_begin refuses while a rollback is pending). */
+static void confirm_running(void)
+{
+    esp_ota_img_states_t run_state;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &run_state) == ESP_OK &&
+        run_state == ESP_OTA_IMG_PENDING_VERIFY) {
+        esp_ota_mark_app_valid_cancel_rollback();
+        ESP_LOGW(TAG, "current firmware confirmed early (an update arrived)");
+    }
+}
+
 static esp_err_t h_ota(httpd_req_t *req)
 {
     if (s_busy) return reply(req, false, "update already running", NULL);
@@ -77,15 +112,7 @@ static esp_err_t h_ota(httpd_req_t *req)
         allow_other = httpd_query_key_value(q, "allow_other", v, sizeof(v)) == ESP_OK && v[0] == '1';
     }
 
-    /* The running firmware may still be checking itself after its own update; an
-     * update arriving over Wi-Fi proves the network works, so confirm it first
-     * (otherwise esp_ota_begin refuses while a rollback is pending). */
-    esp_ota_img_states_t run_state;
-    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &run_state) == ESP_OK &&
-        run_state == ESP_OTA_IMG_PENDING_VERIFY) {
-        esp_ota_mark_app_valid_cancel_rollback();
-        ESP_LOGW(TAG, "current firmware confirmed early (an update arrived over Wi-Fi)");
-    }
+    confirm_running();
 
     char *buf = malloc(CHUNK);
     if (!buf) return reply(req, false, "out of memory", NULL);
@@ -112,20 +139,7 @@ static esp_err_t h_ota(httpd_req_t *req)
         if (r <= 0) { err = "connection lost during upload"; break; }
 
         if (!begun) {
-            /* the first chunk holds the image header and the app description: check it is ours */
-            const size_t desc_off = sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t);
-            if (r < (int)(desc_off + sizeof(esp_app_desc_t)) || (uint8_t)buf[0] != ESP_IMAGE_HEADER_MAGIC) {
-                err = "not an ESP32 firmware image"; break;
-            }
-            const esp_image_header_t *ih = (const esp_image_header_t *)buf;
-            if (ih->chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID) { err = "firmware is for another chip"; break; }
-            memcpy(&new_desc, buf + desc_off, sizeof(new_desc));
-            if (new_desc.magic_word != ESP_APP_DESC_MAGIC_WORD) { err = "image has no app description"; break; }
-            const esp_app_desc_t *me = esp_app_get_description();
-            if (strncmp(new_desc.project_name, me->project_name, sizeof(new_desc.project_name)) != 0 && !allow_other) {
-                /* another program from the app's library: only on explicit request (/ota?allow_other=1) */
-                err = "different program: confirm in the app to install it"; break;
-            }
+            if ((err = check_image(buf, r, allow_other, &new_desc))) break;
             if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &h) != ESP_OK) { err = "esp_ota_begin failed"; break; }
             begun = true;
         }
@@ -160,6 +174,177 @@ static esp_err_t h_ota(httpd_req_t *req)
     health_stop_watch();   /* the new program may not feed the ULP; rapture turns it on again at boot */
     xTaskCreate(reboot_task, "ota_reboot", 2048, NULL, 5, NULL);
     return e;
+}
+
+/* ------------------------------------------------------------------ update from a link */
+
+/* "ota_url": the board downloads the image itself (http or https, redirects
+ * followed, e.g. a GitHub release file), so an update also works through the
+ * cloud. Same checks and the same health check after the reboot as POST /ota. */
+typedef struct { char *url; bool allow_other; } url_job_t;
+static char s_url_state[160];   /* last result, for info: "" / "downloading" / error */
+
+/* Flash work stays out of the download task: its stack is in PSRAM, which is
+ * switched off while the flash is written (a crash: int_wdt). The writer has a
+ * small stack in internal RAM and takes the chunks from a queue. */
+typedef struct { uint8_t *data; int len; } chunk_t;   /* len 0 = end, -1 = abort */
+static QueueHandle_t s_chunks;
+static SemaphoreHandle_t s_wdone;
+static const char *s_werr;
+static const esp_partition_t *s_wtarget;
+
+static void writer_task(void *arg)
+{
+    esp_ota_handle_t oh = 0;
+    bool begun = false;
+    const char *err = NULL;
+    confirm_running();
+    if (esp_ota_begin(s_wtarget, OTA_WITH_SEQUENTIAL_WRITES, &oh) != ESP_OK) err = "esp_ota_begin failed";
+    else begun = true;
+    chunk_t c;
+    while (xQueueReceive(s_chunks, &c, portMAX_DELAY) == pdTRUE) {
+        if (c.len > 0) {
+            if (!err && esp_ota_write(oh, c.data, c.len) != ESP_OK) err = "flash write failed";
+            free(c.data);
+            continue;
+        }
+        if (c.len < 0 && !err) err = "download stopped";
+        break;
+    }
+    if (!err) {
+        esp_err_t e = esp_ota_end(oh);   /* verifies the whole image */
+        begun = false;
+        if (e == ESP_ERR_OTA_VALIDATE_FAILED) err = "image is corrupted (validation failed)";
+        else if (e != ESP_OK) err = "esp_ota_end failed";
+        else if (esp_ota_set_boot_partition(s_wtarget) != ESP_OK) err = "cannot set boot partition";
+    }
+    if (begun) esp_ota_abort(oh);
+    s_werr = err;
+    xSemaphoreGive(s_wdone);
+    vTaskDelete(NULL);
+}
+
+static void url_task(void *arg)
+{
+    url_job_t *job = arg;
+    const char *err = NULL;
+    esp_app_desc_t new_desc = {0};
+    bool writing = false;
+    const esp_partition_t *target = esp_ota_get_next_update_partition(NULL);
+    if (!s_chunks) s_chunks = xQueueCreate(3, sizeof(chunk_t));
+    if (!s_wdone) s_wdone = xSemaphoreCreateBinary();
+    esp_http_client_config_t c = {
+        .url = job->url,
+        .timeout_ms = 20000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .buffer_size = 4096,
+        .buffer_size_tx = 2048,
+    };
+    esp_http_client_handle_t h = target && s_chunks && s_wdone ? esp_http_client_init(&c) : NULL;
+    if (!h) err = !target ? "no OTA partition" : "out of memory";
+    int64_t len = 0;
+    for (int hop = 0; !err && hop < 6; hop++) {   /* redirects: GitHub -> its file storage */
+        if (esp_http_client_open(h, 0) != ESP_OK) { err = "cannot connect to the server"; break; }
+        len = esp_http_client_fetch_headers(h);
+        int code = esp_http_client_get_status_code(h);
+        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+            esp_http_client_set_redirection(h);
+            esp_http_client_close(h);
+            continue;
+        }
+        if (code != 200) {
+            snprintf(s_url_state, sizeof(s_url_state), "server answered HTTP %d", code);
+            err = s_url_state;
+        } else if (len > (int64_t)target->size) {
+            err = "image too big for the OTA slot";
+        }
+        break;
+    }
+    if (!err && esp_http_client_get_status_code(h) != 200) err = "too many redirects";
+    if (!err) {
+        ESP_LOGW(TAG, "downloading %lld bytes into %s", (long long)len, target->label);
+        health_long_job(true);
+        int64_t got = 0;
+        int last_logged = -10;
+        while (1) {
+            uint8_t *buf = heap_caps_malloc(CHUNK, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            if (!buf) buf = malloc(CHUNK);
+            if (!buf) { err = "out of memory"; break; }
+            int r = 0;   /* fill the whole chunk (reads can be short) */
+            while (r < CHUNK) {
+                int k = esp_http_client_read(h, (char *)buf + r, CHUNK - r);
+                if (k <= 0) break;
+                r += k;
+            }
+            if (r == 0) {
+                free(buf);
+                if (!esp_http_client_is_complete_data_received(h)) err = "connection lost during download";
+                break;
+            }
+            if (!writing) {
+                if ((err = check_image((const char *)buf, r, job->allow_other, &new_desc))) { free(buf); break; }
+                s_wtarget = target;
+                xQueueReset(s_chunks);
+                if (xTaskCreate(writer_task, "ota_write", 4096, NULL, 5, NULL) != pdPASS) { free(buf); err = "no memory for the writer"; break; }
+                writing = true;
+            }
+            if (got + r > (int64_t)target->size) { free(buf); err = "image too big for the OTA slot"; break; }
+            chunk_t ch = {buf, r};
+            xQueueSend(s_chunks, &ch, portMAX_DELAY);
+            got += r;
+            if (len > 0) s_progress = (int)(got * 100 / len);
+            if (s_progress - last_logged >= 10) { last_logged = s_progress; ESP_LOGI(TAG, "%d%%", s_progress); }
+            if (r < CHUNK && esp_http_client_is_complete_data_received(h)) break;
+        }
+        if (!err && !writing) err = "empty file";
+        if (writing) {
+            chunk_t end = {NULL, err ? -1 : 0};
+            xQueueSend(s_chunks, &end, portMAX_DELAY);
+            xSemaphoreTake(s_wdone, portMAX_DELAY);
+            if (!err) err = s_werr;
+        }
+        health_long_job(false);
+    }
+    if (h) { esp_http_client_close(h); esp_http_client_cleanup(h); }
+    free(job->url);
+    free(job);
+    s_progress = -1;
+    if (err) {
+        if (err != s_url_state) snprintf(s_url_state, sizeof(s_url_state), "%s", err);
+        ESP_LOGE(TAG, "update from the link failed: %s", s_url_state);
+        s_busy = false;
+    } else {
+        snprintf(s_url_state, sizeof(s_url_state), "installed %s, rebooting", new_desc.version);
+        ESP_LOGW(TAG, "update to %s %s written, rebooting", new_desc.project_name, new_desc.version);
+        health_stop_watch();   /* rapture turns the ULP watchdog on again at boot */
+        vTaskDelay(pdMS_TO_TICKS(1500));   /* time for the reply / status to go out */
+        esp_restart();
+    }
+    vTaskDeleteWithCaps(NULL);
+}
+
+const char *ota_from_url(const char *url, bool allow_other)
+{
+    if (!url || (strncmp(url, "https://", 8) && strncmp(url, "http://", 7))) return "url: http(s)://... required";
+    if (s_busy) return "update already running";
+    url_job_t *job = calloc(1, sizeof(*job));
+    if (job) job->url = strdup(url);
+    if (!job || !job->url) { if (job) free(job); return "out of memory"; }
+    job->allow_other = allow_other;
+    s_busy = true;
+    s_progress = 0;
+    snprintf(s_url_state, sizeof(s_url_state), "downloading");
+    /* TLS + HTTP need a big stack: in PSRAM where there is some */
+    if (xTaskCreateWithCaps(url_task, "ota_url", 8192, job, 4, NULL, MALLOC_CAP_SPIRAM) != pdPASS &&
+        xTaskCreateWithCaps(url_task, "ota_url", 8192, job, 4, NULL, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) != pdPASS) {
+        s_busy = false;
+        s_progress = -1;
+        free(job->url);
+        free(job);
+        snprintf(s_url_state, sizeof(s_url_state), "no memory for the download task");
+        return s_url_state;
+    }
+    return NULL;
 }
 
 void ota_register(httpd_handle_t srv)
@@ -250,4 +435,5 @@ void ota_info_json(cJSON *parent)
     cJSON_AddNumberToObject(o, "max_size", next ? next->size : 0);
     esp_app_desc_t d;
     if (other_slot(&d)) cJSON_AddStringToObject(o, "previous", d.version);   /* ota_rollback goes back to it */
+    if (s_url_state[0]) cJSON_AddStringToObject(o, "url_state", s_url_state);   /* last ota_url */
 }

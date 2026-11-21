@@ -9,7 +9,7 @@
  * LEDs:     led {pin, fx|effect object, seg:[from,len], hold_ms}, led_pixels {pin, from, px:"rrggbb..", hold_ms},
  *           led_clear {pin}, led_frame {pin}
  * Common:   ping, info, status, net_live, get_display/set_display/display_wake/get_screen,
- *           set_time, set_name, wifi_*, factory_reset, reboot, ota_rollback, bootloader, stall,
+ *           set_time, set_name, wifi_*, factory_reset, reboot, ota_rollback, ota_url, bootloader, stall,
  *           flash_read {off, len} (raw flash in base64, for a backup of the whole memory)
  * Remote:   get_cloud, set_cloud {host, port, user, pass, backup:{...}} (MQTT brokers, see cloud.h)
  */
@@ -686,6 +686,12 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
     if (!strcmp(cmd, "reboot")) {
         xTaskCreate(reboot_task, "reboot", 2048, NULL, 5, NULL);
         return cJSON_CreateString("rebooting");
+    }
+    if (!strcmp(cmd, "ota_url")) {   /* {"url": "https://...bin", "allow_other": false}: the board downloads it */
+        cJSON *u = cJSON_GetObjectItem(req, "url");
+        const char *why = ota_from_url(cJSON_IsString(u) ? u->valuestring : NULL, cJSON_IsTrue(cJSON_GetObjectItem(req, "allow_other")));
+        if (why) { *err = why; return NULL; }
+        return cJSON_CreateString("downloading; progress in info.ota, the board reboots when done");
     }
     if (!strcmp(cmd, "ota_rollback")) {   /* back to the firmware before the last update */
         const char *why = ota_rollback();
