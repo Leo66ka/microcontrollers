@@ -9,3 +9,6 @@ build/
 
 # Android Gradle cache
 .gradle/
+
+# ESP-IDF per-chip build output
+build_*/

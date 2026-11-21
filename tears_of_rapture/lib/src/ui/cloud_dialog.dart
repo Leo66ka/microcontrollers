@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../link/cloud_link.dart';
 import '../registry.dart';
+import 'widgets.dart';
 
 /// Cloud icon for the app bar: green when the app is connected to the broker.
 class CloudButton extends StatelessWidget {
@@ -100,6 +102,22 @@ class _CloudDialogState extends State<CloudDialog> {
     Navigator.pop(context);
   }
 
+  /// «Вставить» next to a field: reads the clipboard itself (iOS asks once
+  /// to allow it), for when the text menu offers no paste.
+  Widget _paste(TextEditingController c) => IconButton(
+    tooltip: 'Вставить',
+    icon: const Icon(Icons.content_paste),
+    onPressed: () async {
+      final d = await Clipboard.getData(Clipboard.kTextPlain);
+      final v = d?.text?.trim() ?? '';
+      if (v.isEmpty) {
+        if (mounted) showInfo(context, 'В буфере обмена нет текста');
+        return;
+      }
+      setState(() => c.text = v);
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
@@ -160,10 +178,15 @@ class _CloudDialogState extends State<CloudDialog> {
                     )
                   else ...[
                     TextField(
+                      contextMenuBuilder: nativeTextMenu,
                       controller: _host,
-                      decoration: const InputDecoration(labelText: 'Адрес'),
+                      decoration: InputDecoration(
+                        labelText: 'Адрес',
+                        suffixIcon: _paste(_host),
+                      ),
                     ),
                     TextField(
+                      contextMenuBuilder: nativeTextMenu,
                       controller: _port,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
@@ -171,20 +194,33 @@ class _CloudDialogState extends State<CloudDialog> {
                       ),
                     ),
                     TextField(
+                      contextMenuBuilder: nativeTextMenu,
                       controller: _user,
-                      decoration: const InputDecoration(labelText: 'Логин'),
+                      decoration: InputDecoration(
+                        labelText: 'Логин',
+                        suffixIcon: _paste(_user),
+                      ),
                     ),
                     TextField(
+                      contextMenuBuilder: nativeTextMenu,
                       controller: _pass,
                       obscureText: !_showPass,
                       decoration: InputDecoration(
                         labelText: 'Пароль',
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _showPass ? Icons.visibility_off : Icons.visibility,
-                          ),
-                          onPressed: () =>
-                              setState(() => _showPass = !_showPass),
+                        suffixIcon: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _paste(_pass),
+                            IconButton(
+                              icon: Icon(
+                                _showPass
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
+                              ),
+                              onPressed: () =>
+                                  setState(() => _showPass = !_showPass),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -199,12 +235,15 @@ class _CloudDialogState extends State<CloudDialog> {
                       style: t.textTheme.bodySmall,
                     ),
                     TextField(
+                      contextMenuBuilder: nativeTextMenu,
                       controller: _bHost,
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Адрес (пусто = без запасного)',
+                        suffixIcon: _paste(_bHost),
                       ),
                     ),
                     TextField(
+                      contextMenuBuilder: nativeTextMenu,
                       controller: _bPort,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
@@ -212,13 +251,21 @@ class _CloudDialogState extends State<CloudDialog> {
                       ),
                     ),
                     TextField(
+                      contextMenuBuilder: nativeTextMenu,
                       controller: _bUser,
-                      decoration: const InputDecoration(labelText: 'Логин'),
+                      decoration: InputDecoration(
+                        labelText: 'Логин',
+                        suffixIcon: _paste(_bUser),
+                      ),
                     ),
                     TextField(
+                      contextMenuBuilder: nativeTextMenu,
                       controller: _bPass,
                       obscureText: !_showPass,
-                      decoration: const InputDecoration(labelText: 'Пароль'),
+                      decoration: InputDecoration(
+                        labelText: 'Пароль',
+                        suffixIcon: _paste(_bPass),
+                      ),
                     ),
                   ],
                 ],

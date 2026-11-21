@@ -225,3 +225,12 @@ void showError(BuildContext context, Object e) {
 void showInfo(BuildContext context, String text) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 }
+
+/// Text field menu: on iPhone the system one (its «Вставить» always works and
+/// does not run into iOS paste protection), elsewhere Flutter's own.
+Widget nativeTextMenu(BuildContext context, EditableTextState state) {
+  if (SystemContextMenu.isSupported(context)) {
+    return SystemContextMenu.editableText(editableTextState: state);
+  }
+  return AdaptiveTextSelectionToolbar.editableText(editableTextState: state);
+}
