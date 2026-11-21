@@ -1,1 +1,0 @@
-Command: cmake -G Ninja -DPYTHON_DEPS_CHECKED=1 -DPYTHON=/Users/lev/.espressif/python_env/idf5.5_py3.14_env/bin/python -DESP_PLATFORM=1 -DSDKCONFIG=sdkconfig.esp32s3 -DCCACHE_ENABLE=0 /Users/lev/Microcontrollers/lolin-s2-mini-main/rapture
