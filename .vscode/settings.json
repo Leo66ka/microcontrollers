@@ -1,0 +1,4 @@
+{
+  // Run configuration picker (launch.json) always in the bottom status bar, not only after the first run.
+  "debug.showInStatusBar": "always"
+}
