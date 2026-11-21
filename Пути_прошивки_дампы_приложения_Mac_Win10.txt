@@ -55,6 +55,14 @@ Win10:  WIN\lolin-s2-mini-main\rapture\release\<версия>\
   Win10: C:\Users\USER\VS_CODE_PROJECTS\ESP32\Microcontrollers\lolin-s2-mini-main\rapture\release\1.0.15\
 
 
+ВЫПУСКИ В ИНТЕРНЕТЕ (откуда платы обновляются сами, командой ota_url, и через облако):
+  GitHub (открытый): https://github.com/leovashka/rapture-releases
+  Mac (git):         /Users/lev/rapture-releases
+  latest.json        последняя версия и файл для каждого чипа; приложение читает его
+  Ссылка на файл:    https://raw.githubusercontent.com/leovashka/rapture-releases/main/<версия>/rapture-<чип>-<версия>-ota.bin
+  Новая версия: положить папку <версия>, поправить latest.json, git commit и git push.
+
+
 4. ДАМПЫ ФЛЕША И СОХРАНЁННЫЕ ПЛАТЫ
 ---------------------------------
 Mac:
