@@ -1,22 +1,72 @@
 {
-    "version": "0.2.0",
-    "configurations": [
-        {
-            "name": "Tears Of Rapture (macOS, debug)",
-            "request": "launch",
-            "type": "dart",
-            "cwd": "tears_of_rapture",
-            "program": "lib/main.dart",
-            "deviceId": "macos",
-            "flutterMode": "debug"
-        },
-        {
-            "name": "Tears Of Rapture (выбранное устройство: Android / Wi-Fi)",
-            "request": "launch",
-            "type": "dart",
-            "cwd": "tears_of_rapture",
-            "program": "lib/main.dart",
-            "flutterMode": "debug"
-        }
-    ]
+  // Run panel: pick one of these and press ▶ (F5). Each runs on its own device in its own mode.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "iPhone · debug",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/tears_of_rapture",
+      "program": "lib/main.dart",
+      "deviceId": "00008110-000E3C68116A201E",
+      "flutterMode": "debug"
+    },
+    {
+      "name": "iPhone · release",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/tears_of_rapture",
+      "program": "lib/main.dart",
+      "deviceId": "00008110-000E3C68116A201E",
+      "flutterMode": "release"
+    },
+    {
+      "name": "iPhone · profile",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/tears_of_rapture",
+      "program": "lib/main.dart",
+      "deviceId": "00008110-000E3C68116A201E",
+      "flutterMode": "profile"
+    },
+    {
+      "name": "Mac · debug",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/tears_of_rapture",
+      "program": "lib/main.dart",
+      "deviceId": "macos",
+      "flutterMode": "debug"
+    },
+    {
+      "name": "Mac · release",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/tears_of_rapture",
+      "program": "lib/main.dart",
+      "deviceId": "macos",
+      "flutterMode": "release"
+    },
+    {
+      "name": "Android · debug (first connected)",
+      "type": "node-terminal",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/tears_of_rapture",
+      "command": "tool/android.sh run debug"
+    },
+    {
+      "name": "Android · release (first connected)",
+      "type": "node-terminal",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/tears_of_rapture",
+      "command": "tool/android.sh run release"
+    },
+    {
+      "name": "Build APK (release)",
+      "type": "node-terminal",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/tears_of_rapture",
+      "command": "tool/android.sh apk release"
+    }
+  ]
 }

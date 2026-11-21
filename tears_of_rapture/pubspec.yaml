@@ -46,6 +46,7 @@ dependencies:
   universal_ble: ^3.1.2
 
 dev_dependencies:
+  flutter_launcher_icons: ^0.14.0
   flutter_test:
     sdk: flutter
 
@@ -62,6 +63,22 @@ dev_dependencies:
 # following page: https://dart.dev/tools/pub/pubspec
 
 # The following section is specific to Flutter packages.
+# ICON CHANGE: pick a picture from assets/icon/ (icon1 … icon6, 1024×1024)
+# RUN IN TERMINAL AFTER CHANGE
+#           dart run flutter_launcher_icons
+#           flutter clean
+#           flutter pub get
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon/icon6.png"
+  macos:
+    generate: true
+    image_path: "assets/icon/icon6.png"
+  min_sdk_android: 21
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icon/icon6.png"
+
 flutter:
 
   # The following line ensures that the Material Icons font is
