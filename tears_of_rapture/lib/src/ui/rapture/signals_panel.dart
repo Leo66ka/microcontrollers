@@ -118,6 +118,13 @@ class SignalsPanel extends StatelessWidget {
                       ? t.textTheme.titleMedium
                       : t.textTheme.bodySmall,
                 ),
+                if (s.packet != null)
+                  SelectableText(
+                    s.packet!,
+                    style: t.textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
+                    ),
+                  ),
               ],
             ),
           ),

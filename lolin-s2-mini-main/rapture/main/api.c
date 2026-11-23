@@ -43,6 +43,8 @@
 #include "fx.h"
 #include "io.h"
 #include "mod.h"
+#include "mod_impl.h"
+#include "inverter.h"
 #include "migrate.h"
 #include "net.h"
 #include "ota.h"
@@ -535,6 +537,11 @@ static cJSON *dispatch(const char *cmd, cJSON *req, const char **err)
             cJSON *v = cJSON_AddObjectToObject(o, it->valuestring);
             cJSON_AddNumberToObject(v, "v", round((double)sig_value(i) * 1000) / 1000);
             cJSON_AddBoolToObject(v, "on", sig_on(i));
+            if (inv_sig_is_packet(i)) {   /* raw inverter frames for the other board */
+                char *p = malloc(INV_PKT_TEXT_MAX);
+                if (p && inv_packet_text(p, INV_PKT_TEXT_MAX)) cJSON_AddStringToObject(v, "pkt", p);
+                free(p);
+            }
         }
         return o;
     }

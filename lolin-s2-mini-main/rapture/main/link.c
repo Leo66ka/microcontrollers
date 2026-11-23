@@ -16,6 +16,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "esp_attr.h"
+#include "esp_heap_caps.h"
+#include "mbedtls/base64.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -31,6 +33,8 @@
 #include "mod_drv.h"
 #include "settings.h"
 #include "sig.h"
+#include "link.h"
+#include "mod_impl.h"
 
 
 #if CONFIG_SPIRAM
@@ -42,8 +46,9 @@
 /* no PSRAM: internal RAM is short */
 #define LINKS 16
 #define POLL_BODY 256
-#define POLL_REPLY 512
+#define POLL_REPLY 1024   /* room for a raw inverter packet text (base64, ~800) */
 #endif
+#define PKT_CAP 800         /* packet text a link keeps ("seq:base64,..." of up to 4 frames) */
 #define WANTS 8
 
 typedef struct {
@@ -55,6 +60,10 @@ typedef struct {
     bool local;             /* the last value came over the LAN */
     bool dirty;             /* write: send v */
     char err[64];
+    /* packet link (inverter "remote"): the other board's raw frames, "<seq>:<base64>" */
+    bool pkt;
+    uint32_t pseq;          /* bumps when the text changes */
+    char *pbuf;             /* PKT_CAP, allocated while the link is open */
 } link_t;
 
 typedef struct {
@@ -72,8 +81,23 @@ EXT_RAM_BSS_ATTR static peer_t s_p[LINKS];
 EXT_RAM_BSS_ATTR static want_t s_w[WANTS];
 static SemaphoreHandle_t s_lock;
 static bool s_started;
-EXT_RAM_BSS_ATTR static char s_shared_last[512];
+static uint32_t s_shared_hash;   /* FNV-1a of the last published text */
 static int64_t s_shared_at;
+
+/* the other board's packet text (lock held) */
+static void take_packet(link_t *l, const char *txt)
+{
+    if (!l->pkt || !l->pbuf || !txt || strlen(txt) >= PKT_CAP || !strcmp(l->pbuf, txt)) return;
+    strcpy(l->pbuf, txt);
+    l->pseq++;
+}
+
+static uint32_t fnv(const char *t)
+{
+    uint32_t h = 2166136261u;
+    for (; t && *t; t++) h = (h ^ (uint8_t)*t) * 16777619u;
+    return h;
+}
 
 /* ------------------------------------------------------------------ messages from the broker */
 
@@ -108,7 +132,7 @@ static void on_msg(const char *topic, const char *payload)
             cJSON *o = cJSON_Parse(payload);
             for (int i = 0; o && i < LINKS; i++) {
                 link_t *l = &s_l[i];
-                if (!l->used || l->write || strcmp(l->peer, peer)) continue;
+                if (!l->used || l->write || l->pkt || strcmp(l->peer, peer)) continue;   /* packets: Wi-Fi only */
                 cJSON *v = cJSON_GetObjectItem(o, l->sig);
                 if (cJSON_IsArray(v) && cJSON_GetArraySize(v) >= 2) {
                     l->v = (float)cJSON_GetArrayItem(v, 0)->valuedouble;
@@ -201,13 +225,13 @@ static void publish_wants(int64_t now, bool force)
         cJSON *a = cJSON_CreateArray();
         xSemaphoreTake(s_lock, portMAX_DELAY);
         for (int k = 0; k < LINKS; k++) {
-            if (s_l[k].used && !s_l[k].write && !strcmp(s_l[k].peer, s_p[i].id)) cJSON_AddItemToArray(a, cJSON_CreateString(s_l[k].sig));
+            /* packet links: same Wi-Fi only for now, never asked through the broker */
+            if (s_l[k].used && !s_l[k].write && !s_l[k].pkt && !strcmp(s_l[k].peer, s_p[i].id)) cJSON_AddItemToArray(a, cJSON_CreateString(s_l[k].sig));
         }
         xSemaphoreGive(s_lock);
         char *txt = cJSON_PrintUnformatted(a);
         cJSON_Delete(a);
-        uint32_t h = 2166136261u;      /* FNV-1a */
-        for (const char *t = txt; t && *t; t++) h = (h ^ (uint8_t)*t) * 16777619u;
+        uint32_t h = fnv(txt);
         if (txt && (force || every_minute || h != last[i])) {
             char topic[64];
             snprintf(topic, sizeof(topic), "tor/%s/want/%s", s_p[i].id, device_id());
@@ -239,11 +263,12 @@ static void publish_shared(int64_t now)
     if (!cJSON_GetArraySize(o)) { cJSON_Delete(o); return; }
     char *txt = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
-    if (txt && (strcmp(txt, s_shared_last) || now - s_shared_at > 60 * 1000000LL)) {
+    uint32_t h = fnv(txt);
+    if (txt && (h != s_shared_hash || now - s_shared_at > 60 * 1000000LL)) {
         char topic[48];
         snprintf(topic, sizeof(topic), "tor/%s/sig", device_id());
         if (cloud_publish(topic, txt, true)) {
-            snprintf(s_shared_last, sizeof(s_shared_last), "%s", txt);
+            s_shared_hash = h;
             s_shared_at = now;
         }
     }
@@ -283,6 +308,8 @@ static void poll_peer(peer_t *p, int64_t now)
         if (cJSON_IsObject(v)) {
             l->v = (float)cJSON_GetObjectItem(v, "v")->valuedouble;
             l->on = cJSON_IsTrue(cJSON_GetObjectItem(v, "on"));
+            cJSON *pk = cJSON_GetObjectItem(v, "pkt");
+            if (cJSON_IsString(pk)) take_packet(l, pk->valuestring);
             l->at_us = now;
             l->local = true;
             l->err[0] = 0;
@@ -476,3 +503,80 @@ static void rem_info(void *st, cJSON *o)
 }
 
 const mod_drv_t DRV_REMOTE = {.type = "remote", .outs = REM_OUTS, .check = rem_check, .start = rem_start, .stop = rem_stop, .tick = rem_tick, .out = rem_out, .info = rem_info};
+
+/* ================================================================== packet links (inverter "remote") */
+
+int link_packet_open(const char *peer, const char *sig)
+{
+    lock_init();
+    if (!s_lock || strncmp(peer, "tor-", 4) || strlen(peer) > 15) return -1;
+    char *buf = heap_caps_calloc(1, PKT_CAP, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf) buf = calloc(1, PKT_CAP);
+    if (!buf) return -1;
+    int slot = -1;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int i = 0; i < LINKS; i++) {
+        if (!s_l[i].used) {
+            memset(&s_l[i], 0, sizeof(s_l[i]));
+            s_l[i].used = true;
+            s_l[i].pkt = true;
+            s_l[i].pbuf = buf;
+            snprintf(s_l[i].peer, sizeof(s_l[i].peer), "%s", peer);
+            snprintf(s_l[i].sig, sizeof(s_l[i].sig), "%s", sig);
+            peer_of(s_l[i].peer);
+            slot = i;
+            break;
+        }
+    }
+    xSemaphoreGive(s_lock);
+    if (slot < 0) free(buf);
+    return slot;
+}
+
+void link_packet_close(int slot)
+{
+    if (slot < 0 || slot >= LINKS) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    char *b = s_l[slot].pbuf;
+    s_l[slot].pbuf = NULL;
+    s_l[slot].pkt = false;
+    s_l[slot].used = false;
+    xSemaphoreGive(s_lock);
+    free(b);
+}
+
+bool link_packet_get(int slot, uint32_t *seq, char *txt, size_t cap)
+{
+    if (slot < 0 || slot >= LINKS) return false;
+    bool got = false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    link_t *l = &s_l[slot];
+    if (l->pkt && l->pseq && l->pseq != *seq && strlen(l->pbuf) < cap) {
+        strcpy(txt, l->pbuf);
+        *seq = l->pseq;
+        got = true;
+    }
+    xSemaphoreGive(s_lock);
+    return got;
+}
+
+void link_packet_state(int slot, bool *online, int *age_s, bool *local, char *err, size_t errlen)
+{
+    *online = false;
+    *age_s = -1;
+    *local = false;
+    err[0] = 0;
+    if (slot < 0 || slot >= LINKS) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    link_t *l = &s_l[slot];
+    int64_t age = l->at_us ? (esp_timer_get_time() - l->at_us) / 1000000 : -1;
+    *age_s = (int)age;
+    *online = age >= 0 && age < 15 && !l->err[0];
+
+    *local = l->local;
+    if (l->err[0]) snprintf(err, errlen, "%s", l->err);
+    else if (!l->at_us) snprintf(err, errlen, "%s", "другая плата не найдена в этой сети Wi-Fi (пакеты передаются только в одной сети)");
+    else if (age >= 15) snprintf(err, errlen, "нет ответа по Wi-Fi %d с", (int)age);
+    else if (!l->pseq) snprintf(err, errlen, "на той плате сигнал не из выхода «пакет» инвертора");
+    xSemaphoreGive(s_lock);
+}

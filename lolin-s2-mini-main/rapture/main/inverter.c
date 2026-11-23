@@ -5,6 +5,7 @@
 #include <time.h>
 #include "driver/uart.h"
 #include "esp_log.h"
+#include "mbedtls/base64.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -41,6 +42,19 @@ static size_t s_last_rx_len;
 static uint8_t s_rx[BUF_SIZE];
 static size_t s_rx_len;
 static bool s_uart_on;
+
+/* raw frames for the "packet" output: the newest one of each kind ("^Dnnn"), so a GS
+ * gets through even when another device asks the inverter many other things */
+typedef struct { uint8_t b[INV_PKT_MAX]; uint8_t len; uint32_t seq; } pkt_t;
+static pkt_t s_pkt[INV_PKT_KINDS];
+static uint32_t s_pkt_seq;             /* number of the newest frame (0 = none) */
+static int s_pkt_last = -1;            /* slot of the newest frame */
+/* INV_REMOTE: frames waiting for the task (allocated in that mode only: boards without
+ * PSRAM are short of RAM) */
+static pkt_t *s_rem, *s_rem_work;
+static int s_rem_n;
+static uint32_t s_rem_done;
+static volatile bool s_rem_new;
 
 /* ------------------------------------------------------------------ CRC */
 
@@ -82,7 +96,10 @@ static void handle_frame(const uint8_t *f, size_t len)
     xSemaphoreTake(s_lock, portMAX_DELAY);
     if (data_len > 10) {   /* keep the last GS (not the short MOD reply) for debugging */
         size_t raw = data_len < sizeof(s_last_raw) - 1 ? data_len : sizeof(s_last_raw) - 1;
-        memcpy(s_last_raw, f + 5, raw);
+        for (size_t i = 0; i < raw; i++) {   /* text for JSON: a broken frame may hold any byte */
+            uint8_t ch = f[5 + i];
+            s_last_raw[i] = ch >= 0x20 && ch < 0x7F ? (char)ch : '?';
+        }
         s_last_raw[raw] = 0;
     }
     if (!crc_ok) {
@@ -129,6 +146,25 @@ static void handle_frame(const uint8_t *f, size_t len)
     xSemaphoreGive(s_lock);
 }
 
+static void keep_packet(const uint8_t *f, size_t len)
+{
+    if (len > INV_PKT_MAX) return;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    /* the slot of the same kind ("^Dnnn"), else an empty one, else the oldest */
+    int k = -1, old = 0;
+    for (int i = 0; i < INV_PKT_KINDS; i++) {
+        if (s_pkt[i].len >= 5 && !memcmp(s_pkt[i].b, f, 5)) { k = i; break; }
+        if (s_pkt[i].seq < s_pkt[old].seq) old = i;
+    }
+    if (k < 0) k = old;
+    pkt_t *p = &s_pkt[k];
+    memcpy(p->b, f, len);
+    p->len = (uint8_t)len;
+    p->seq = ++s_pkt_seq;
+    s_pkt_last = k;
+    xSemaphoreGive(s_lock);
+}
+
 /* Feeds raw bytes from the COM port (or the simulator) and cuts out frames. */
 static void feed(const uint8_t *b, size_t n)
 {
@@ -150,6 +186,7 @@ static void feed(const uint8_t *b, size_t n)
             seen = true;
             int declared = (s_rx[st + 2] - '0') * 100 + (s_rx[st + 3] - '0') * 10 + (s_rx[st + 4] - '0');
             if (declared >= 3 && (size_t)declared + 5 == s_rx_len - st) {
+                keep_packet(s_rx + st, s_rx_len - st);
                 handle_frame(s_rx + st, s_rx_len - st);
                 done = true;
             }
@@ -402,6 +439,22 @@ static void inverter_task(void *arg)
             if (c->mode == INV_UART) uart_open(c);
             else uart_close();
             if (c->mode == INV_SIM) ESP_LOGI(TAG, "simulator on (no inverter needed)");
+            if (c->mode == INV_REMOTE) ESP_LOGI(TAG, "frames from another board");
+            s_rem_done = 0;
+            if (c->mode == INV_REMOTE && !s_rem) {
+                pkt_t *a = calloc(INV_PKT_KINDS, sizeof(pkt_t)), *b = calloc(INV_PKT_KINDS, sizeof(pkt_t));
+                if (a && b) {
+                    s_rem_work = b;
+                    xSemaphoreTake(s_lock, portMAX_DELAY);
+                    s_rem = a;
+                    s_rem_n = 0;
+                    xSemaphoreGive(s_lock);
+                } else {
+                    free(a);
+                    free(b);
+                    ESP_LOGE(TAG, "no memory for frames from another board");
+                }
+            }
             next_query = 0;
         }
         int64_t now = esp_timer_get_time();
@@ -457,6 +510,27 @@ static void inverter_task(void *arg)
                 xSemaphoreGive(s_lock);
                 feed(b, (size_t)n);
             }
+        } else if (c->mode == INV_REMOTE) {
+            if (s_rem_new) {
+                pkt_t *f = s_rem_work;
+                xSemaphoreTake(s_lock, portMAX_DELAY);
+                s_rem_new = false;
+                int n = s_rem_n;
+                memcpy(f, s_rem, sizeof(pkt_t) * (size_t)n);
+                xSemaphoreGive(s_lock);
+                /* oldest first (the text comes so); feed the frames not fed yet, all of them
+                 * when that board restarted and counts from the start again */
+                uint32_t newest = 0;
+                for (int j = 0; j < n; j++) if (f[j].seq > newest) newest = f[j].seq;
+                bool restarted = newest < s_rem_done;
+                for (int j = 0; j < n; j++) {
+                    if (!restarted && f[j].seq <= s_rem_done) continue;
+                    s_rx_len = 0;
+                    feed(f[j].b, f[j].len);
+                }
+                if (newest) s_rem_done = newest;
+            }
+            vTaskDelay(pdMS_TO_TICKS(100));
         } else {
             vTaskDelay(pdMS_TO_TICKS(300));
         }
@@ -501,7 +575,7 @@ int inverter_battery_mv(void)
 
 static const char *mode_str(uint32_t m)
 {
-    return m == INV_UART ? "uart" : m == INV_SIM ? "sim" : "off";
+    return m == INV_UART ? "uart" : m == INV_SIM ? "sim" : m == INV_REMOTE ? "remote" : "off";
 }
 
 cJSON *inverter_status_json(void)
@@ -594,4 +668,80 @@ cJSON *inverter_sim_json(void)
     cJSON *j = cJSON_DetachItemFromObject(o, "sim");
     cJSON_Delete(o);
     return j;
+}
+
+/* ------------------------------------------------------------------ raw frames */
+
+uint32_t inverter_packet(uint8_t *buf, size_t cap, size_t *len)
+{
+    *len = 0;
+    if (!s_lock) return 0;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    uint32_t seq = s_pkt_seq;
+    if (seq && s_pkt_last >= 0) {
+        const pkt_t *p = &s_pkt[s_pkt_last];
+        *len = p->len <= cap ? p->len : 0;
+        memcpy(buf, p->b, *len);
+    }
+    xSemaphoreGive(s_lock);
+    return seq;
+}
+
+uint32_t inverter_packet_seq(void)
+{
+    return s_pkt_seq;
+}
+
+size_t inverter_packets_text(char *out, size_t cap)
+{
+    size_t k = 0;
+    out[0] = 0;
+    if (!s_lock) return 0;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    uint32_t after = 0;
+    for (int c = 0; c < INV_PKT_KINDS; c++) {   /* oldest first */
+        int best = -1;
+        for (int i = 0; i < INV_PKT_KINDS; i++) {
+            if (s_pkt[i].seq > after && (best < 0 || s_pkt[i].seq < s_pkt[best].seq)) best = i;
+        }
+        if (best < 0) break;
+        const pkt_t *p = &s_pkt[best];
+        after = p->seq;
+        int h = snprintf(out + k, cap - k, "%s%lu:", k ? "," : "", (unsigned long)p->seq);
+        size_t olen = 0;
+        if (h < 0 || k + (size_t)h >= cap ||
+            mbedtls_base64_encode((unsigned char *)out + k + h, cap - k - (size_t)h, &olen, p->b, p->len)) {
+            out[k] = 0;
+            break;
+        }
+        k += (size_t)h + olen;
+    }
+    xSemaphoreGive(s_lock);
+    return k;
+}
+
+void inverter_remote_text(const char *txt)
+{
+    if (!s_lock || !txt || !txt[0]) return;
+    if (!s_rem || !s_rem_work) return;
+    static uint8_t tmp[INV_PKT_MAX];   /* only the module task calls this */
+    int n = 0;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const char *p = txt;
+    while (*p && n < INV_PKT_KINDS) {
+        char *end;
+        unsigned long seq = strtoul(p, &end, 10);
+        if (*end != ':' || !seq) break;
+        const char *b = end + 1, *e = strchr(b, ',');
+        size_t bl = e ? (size_t)(e - b) : strlen(b), olen = 0;
+        if (mbedtls_base64_decode(tmp, sizeof(tmp), &olen, (const unsigned char *)b, bl)) break;
+        memcpy(s_rem[n].b, tmp, olen);
+        s_rem[n].len = (uint8_t)olen;
+        s_rem[n].seq = (uint32_t)seq;
+        n++;
+        p = e ? e + 1 : b + bl;
+    }
+    s_rem_n = n;
+    s_rem_new = n > 0;
+    xSemaphoreGive(s_lock);
 }

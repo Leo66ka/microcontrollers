@@ -545,11 +545,40 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
       builder: (_) => ModuleDialog(draft: draft, type: ty, ctx: _modContext()),
     );
     if (ok != true) return;
-    _touch(
-      () => ((_p!['modules'] as List?) ?? (_p!['modules'] = <dynamic>[])).add(
-        draft,
-      ),
-    );
+    _touch(() {
+      ((_p!['modules'] as List?) ?? (_p!['modules'] = <dynamic>[])).add(draft);
+      _addPacketSignal(draft);
+    });
+  }
+
+  /// Inverter on the COM port: a signal with its raw packet, so other boards
+  /// can take the frames byte for byte (their inverter module, mode "remote").
+  void _addPacketSignal(Map<String, dynamic> m) {
+    if (m['type'] != 'inverter' || m['mode'] != 'uart') return;
+    final sigs = (_p!['signals'] as List?) ?? (_p!['signals'] = <dynamic>[]);
+    final has = sigs.any((s) {
+      final src = s is Map ? s['src'] : null;
+      return src is Map &&
+          src['type'] == 'module' &&
+          src['module'] == m['id'] &&
+          src['out'] == 'packet';
+    });
+    if (has) return;
+    final taken = {for (final s in sigs) if (s is Map) '${s['id']}'};
+    var id = 'inv_packet';
+    for (var n = 2; taken.contains(id); n++) {
+      id = 'inv_packet$n';
+    }
+    sigs.add(<String, dynamic>{
+      'id': id,
+      'name': 'Пакет инвертора',
+      'icon': 'solar_power',
+      'kind': 'value',
+      'decimals': 0,
+      'show': false,
+      'src': {'type': 'module', 'module': m['id'], 'out': 'packet'},
+      'bind': <dynamic>[],
+    });
   }
 
   Future<void> _editModule(int i) async {
@@ -571,7 +600,10 @@ class _PresetEditorCardState extends State<PresetEditorCard> {
       ),
     );
     if (ok != true) return;
-    _touch(() => (_p!['modules'] as List)[i] = draft);
+    _touch(() {
+      (_p!['modules'] as List)[i] = draft;
+      _addPacketSignal(draft);
+    });
   }
 
   // ---------------------------------------------------------------- signal editor

@@ -78,6 +78,16 @@ Mac:
     tor-556270_flash_4MB_fw1.0.0.bin   весь флеш 4 МБ с rapture 1.0.0, до обновления до 1.0.15
                                        (пресет не сохранялся, работала на стандартном)
 
+  /Users/lev/Documents/tor-f17298_inverter_2026-11-23/   (пакеты инвертора: «Инвертор Дома» -> eef350)
+    tor-f17298_preset_before_1.0.17.json     пресет «Инвертора Дома» до обновления
+    tor-eef350_preset_before_remote.json     пресет eef350 до модуля «Пакеты с другой платы»
+    tor-eef350_remote_preset.json            eef350 с модулем инвертора «remote»
+    tor-11e5a8_*.json                        C3: прежний пресет и неудачная проба приёмника
+
+  /Users/lev/Documents/tor-40bb40_s2_2026-11-22/   (плата ESP32-S2, tor-40bb40, «Rele 16 18 33 35»)
+    tor-40bb40_preset_before_sun_2026-11-22.json   прежний пресет (ReleDaciaP16P18)
+    tor-40bb40_sun_relays_preset.json              реле 1 и 2 по избытку солнца
+
   /Users/lev/Documents/s3_n16r8_micropython_2026-11-16/   (плата tor-eef350 до rapture)
     s3_n16r8_micropython_full_16MB.bin   весь флеш 16 МБ с MicroPython v1.24.1
     files/                               файлы MicroPython из него
@@ -169,11 +179,13 @@ Win10:
 
 7. ПЛАТЫ (имя в сети / чип)
 ---------------------------
-  tor-eef350   ESP32-S3 N16R8, 192.168.0.187, rapture 1.0.15, разметка 16 МБ
+  tor-eef350   ESP32-S3 N16R8, 192.168.0.187, rapture 1.0.17, разметка 16 МБ, принимает пакеты инвертора с tor-f17298
   tor-mini1    ESP32-S3 mini, бот инвертора (MicroPython)
   tor-410422   ESP32-S2, пресет инвертора и насоса (сеть Galaxy)
   tor-ff1ff2   ESP32-S2, пресет инвертора и насоса (сеть Galaxy)
-  tor-11e5a8   ESP32-C3
+  tor-f17298   ESP32-S3 mini «Инвертор Дома», 192.168.0.69, rapture 1.0.17, инвертор по UART, сигнал inv_packet
+  tor-11e5a8   ESP32-C3 (rapture 1.0.17)
+  tor-40bb40   ESP32-S2, «Rele 16 18 33 35», rapture 1.0.15, сеть Galaxy, реле по избытку солнца
   tor-556270   ESP32-S2 mini, rapture 1.0.15 (с 21.11), сеть Honor9
   котёл        ESP32-WROOM, 192.168.0.120 (MicroPython)
 Доступ к плате rapture: http://<ip>/api (POST {"cmd":"info"}), обновление: POST http://<ip>/ota

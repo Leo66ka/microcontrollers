@@ -11,12 +11,14 @@
  */
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "cJSON.h"
 
 #define INV_OFF  0u
 #define INV_UART 1u
 #define INV_SIM  2u
+#define INV_REMOTE 3u   /* frames come from another board's inverter module (its "packet" output) */
 
 typedef struct {
     uint32_t mode;         /* INV_* */
@@ -69,3 +71,16 @@ void inverter_set_sim(const inverter_sim_t *sim);
 const inverter_sim_t *inverter_sim(void);
 const inverter_cfg_t *inverter_cfg(void);
 cJSON *inverter_sim_json(void);   /* {"pv_w": 1200 | null, ...} */
+
+/* Raw PI18 frames, byte for byte as they came ("^D...<crc><cr>", from the COM port, the
+ * simulator or another board). Every frame gets the next number (seq, 0 = none yet). */
+#define INV_PKT_MAX 128
+uint32_t inverter_packet(uint8_t *buf, size_t cap, size_t *len);    /* the last frame */
+uint32_t inverter_packet_seq(void);
+/* To hand frames on: the newest frame of each kind ("^Dnnn" header, up to INV_PKT_KINDS),
+ * oldest first, as text "seq:base64,seq:base64,..." ("" when none) */
+#define INV_PKT_KINDS 4
+#define INV_PKT_TEXT_MAX (INV_PKT_KINDS * (12 + (INV_PKT_MAX + 2) / 3 * 4) + 1)
+size_t inverter_packets_text(char *out, size_t cap);
+/* INV_REMOTE: that text from another board; frames not fed yet are decoded here */
+void inverter_remote_text(const char *txt);

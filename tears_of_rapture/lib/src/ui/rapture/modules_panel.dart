@@ -108,6 +108,11 @@ class _ModuleTile extends StatelessWidget {
             (info.remove('link') as Map).cast<String, dynamic>(),
           )
         : null;
+    // inverter in "remote" mode: the link to the board with the COM port
+    final remote = m.type == 'inverter' && info['remote'] is Map
+        ? (info.remove('remote') as Map)
+        : null;
+    final packet = m.type == 'inverter' ? info.remove('packet') : null;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
@@ -191,6 +196,33 @@ class _ModuleTile extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+            ),
+          if (remote != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 28, top: 4),
+              child: Text(
+                'Пакеты с другой платы: '
+                '${remote['online'] == true ? 'связь есть' : 'нет связи'}'
+                '${remote['via'] is String && remote['via'] != '—' ? ' · ${remote['via']}' : ''}'
+                '${(remote['age_s'] is num && remote['age_s'] >= 0) ? ' · ${remote['age_s']} с назад' : ''}'
+                '${remote['error'] is String ? '\n${remote['error']}' : ''}',
+                style: t.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: remote['online'] == true
+                      ? null
+                      : t.colorScheme.error,
+                ),
+              ),
+            ),
+          if (packet is String && packet.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 28, top: 4),
+              child: SelectableText(
+                'Последний пакет: $packet',
+                style: t.textTheme.bodySmall?.copyWith(
+                  fontFamily: 'monospace',
+                ),
               ),
             ),
           if (info.isNotEmpty)

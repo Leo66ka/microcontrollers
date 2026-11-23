@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include "health.h"
 #include "esp_log.h"
@@ -10,6 +11,7 @@
 #include "fx.h"
 #include "io.h"
 #include "mod.h"
+#include "mod_impl.h"
 #include "sig.h"
 
 static const char *TAG = "sig";
@@ -315,6 +317,11 @@ cJSON *sig_json(void)
         double m = pow(10, s->decimals);
         cJSON_AddNumberToObject(o, "value", round(s_val[i] * m) / m);
         cJSON_AddBoolToObject(o, "on", s_on[i]);
+        if (inv_sig_is_packet(i)) {   /* the inverter's raw frame, readable */
+            char *t = malloc(INV_PKT_TEXT);
+            if (t && inv_packet_print(t, INV_PKT_TEXT)) cJSON_AddStringToObject(o, "packet", t);
+            free(t);
+        }
         cJSON_AddItemToArray(a, o);
     }
     xSemaphoreGive(s_lock);

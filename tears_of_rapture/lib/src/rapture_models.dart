@@ -22,9 +22,13 @@ class RSignal {
       show = j['show'] != false,
       decimals = _i(j['decimals']),
       value = _d(j['value']),
-      on = j['on'] == true;
+      on = j['on'] == true,
+      packet = j['packet'] is String ? j['packet'] as String : null;
 
   final String id, name, icon, unit, src;
+
+  /// Inverter "packet" signal: the last raw frame, non-printable bytes as \xHH.
+  final String? packet;
   final bool isValue, settable, show, on;
   final int decimals;
   final double value;
