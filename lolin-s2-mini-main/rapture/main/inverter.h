@@ -53,6 +53,24 @@ enum {
     GS_PARALLEL_ID, GS_COUNT
 };
 
+/* Rated information / settings (PIRI, "^D088"): voltages in 0.1 V, frequency 0.1 Hz,
+ * currents 0.1 A (rated) or A (charging) */
+enum {
+    PIRI_IN_V, PIRI_IN_A, PIRI_OUT_V, PIRI_OUT_HZ, PIRI_OUT_A, PIRI_OUT_VA, PIRI_OUT_W,
+    PIRI_BAT_V, PIRI_RECHG_V, PIRI_REDIS_V, PIRI_UNDER_V, PIRI_BULK_V, PIRI_FLOAT_V,
+    PIRI_BAT_TYPE,      /* 0 AGM, 1 flooded, 2 user */
+    PIRI_AC_CHG_A,      /* max charging current from the grid, A */
+    PIRI_MAX_CHG_A,     /* max charging current, A */
+    PIRI_IN_RANGE,      /* 0 appliance, 1 UPS */
+    PIRI_OUT_PRIO,      /* 0 solar-utility-battery, 1 solar-battery-utility */
+    PIRI_CHG_PRIO,      /* 0 solar first, 1 solar and utility, 2 only solar */
+    PIRI_PAR_MAX, PIRI_MACHINE /* 0 off-grid, 1 grid-tie */, PIRI_TOPO,
+    PIRI_OUT_MODEL,     /* 0 single, 1 parallel, 2..4 phase 1..3 of three */
+    PIRI_SOLAR_PRIO,    /* 0 battery-load-utility, 1 load-battery-utility */
+    PIRI_MPPT_N, PIRI_COUNT
+};
+#define INV_WARNINGS 16   /* FWS flags, bit i = flag i (line fail, output short, ...) */
+
 void inverter_start(void);
 void inverter_config_changed(void);
 
@@ -60,6 +78,22 @@ bool inverter_valid(void);              /* fresh GS data */
 uint32_t inverter_frames(void);        /* packets decoded since the port opened (GS, MOD, PI) */
 int  inverter_get(int field);           /* GS_* value, 0 if none */
 int  inverter_battery_mv(void);         /* -1 if no fresh data */
+int  inverter_piri(int field);          /* PIRI_* value, -1 if no settings frame yet */
+int  inverter_fault(void);              /* FWS fault code (0 none), -1 if no fresh FWS */
+uint32_t inverter_warnings(void);       /* FWS flags (0 if none fresh) */
+int  inverter_mode(void);               /* MOD: 0 power on, 1 standby, 2 bypass, 3 battery, 4 fault,
+                                           5 hybrid / line; -1 if none fresh */
+int  inverter_fw(int cpu);              /* VFW: 0 main, 1, 2 slaves; -1 none */
+/* FLAG ("^D020A,B,...,I"): A buzzer, B overload bypass, C LCD escape after 1 min,
+ * D overload restart, E over temperature restart, F backlight, G alarm on primary
+ * source interrupt, H fault code record; -1 none */
+#define INV_FLAGS 8
+int  inverter_flag(int i);
+/* AC charging / AC supplies the load time windows (ACCT / ACLT), HHMM; -1 unknown
+ * (only when this board polls: a listener cannot tell the two replies apart) */
+int  inverter_ac_time(int which);       /* 0 charge from, 1 charge to, 2 load from, 3 load to */
+float inverter_energy_total(void);      /* ET, kWh (this board polls), -1 none */
+float inverter_pv_today(void);          /* solar energy today, kWh, counted from the PV power */
 
 /* sim values from JSON {"pv_w": 1200, "grid": false, "bat_v": 52.4, "out_w": null (= auto)} */
 const char *inverter_sim_from_json(inverter_sim_t *sim, cJSON *values);

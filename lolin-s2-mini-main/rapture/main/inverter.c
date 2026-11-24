@@ -27,12 +27,29 @@ static inverter_sim_t s_isim;
 static volatile bool s_changed = true;
 static int s_gs[GS_COUNT];
 static int s_mode_code = -1;           /* MOD: 0 power on, 1 standby, 2 bypass, 3 battery, 4 fault, 5 hybrid */
+static int64_t s_mode_us;
+/* other replies: settings (PIRI), faults (FWS), firmware (VFW), energy counter */
+static int s_piri[PIRI_COUNT];
+static bool s_piri_have;
+static int s_fault = -1;
+static uint32_t s_warn;
+static int64_t s_fws_us;
+static int s_fw[3] = {-1, -1, -1};
+static int32_t s_energy = -1;          /* ET, kWh */
+static int s_flag[INV_FLAGS] = {-1, -1, -1, -1, -1, -1, -1, -1};
+static int s_actime[4] = {-1, -1, -1, -1};
+/* allowed charging currents (MCHGCR / MUCHGCR), for the info */
+static int s_opt_max[16], s_opt_ac[16], s_opt_max_n, s_opt_ac_n;
+static double s_pv_wh;                 /* today's solar energy, from the GS power */
+static int64_t s_pv_at;
+static int s_pv_day = -1;
+#define FRESH_US (180 * 1000000LL)     /* FWS / MOD count for 3 minutes */
 static int64_t s_updated_us;
 static uint32_t s_frames, s_crc_errors, s_bad_frames;
 static char s_last_raw[128];
 
 /* line diagnostics (reset when the COM port opens) */
-enum { CMD_NONE, CMD_GS, CMD_MOD, CMD_PI };
+enum { CMD_NONE, CMD_GS, CMD_MOD, CMD_PI, CMD_FWS, CMD_PIRI, CMD_VFW, CMD_FLAG, CMD_ET, CMD_ACCT, CMD_ACLT };
 static int s_pending = CMD_NONE;       /* query waiting for its reply (CMD_NONE when listening) */
 static uint32_t s_rx_bytes, s_queries, s_no_reply, s_other_proto, s_naks;
 static uint32_t s_other_frames;        /* good PI18 replies we do not decode (FWS, PIRI, ED, ...) */
@@ -127,6 +144,18 @@ static void handle_frame(const uint8_t *f, size_t len)
             p = comma ? comma + 1 : p + strlen(p);
         }
         s_updated_us = esp_timer_get_time();
+        /* solar energy today: PV power x time between frames (gaps over 2 min do not count) */
+        int day = -1;
+        if (clock_valid()) {
+            time_t t = time(NULL);
+            struct tm tm;
+            localtime_r(&t, &tm);
+            day = tm.tm_yday;
+        }
+        if (day != s_pv_day) { s_pv_wh = 0; s_pv_day = day; }
+        int64_t dt = s_pv_at ? s_updated_us - s_pv_at : 0;
+        if (dt > 0 && dt < 120 * 1000000LL) s_pv_wh += (s_gs[GS_PV1_W] + s_gs[GS_PV2_W]) * (dt / 3.6e9);
+        s_pv_at = s_updated_us;
         s_frames++;
         if (s_proto < 0) s_proto = 18;   /* a GS reply is PI18 */
         s_pending = CMD_NONE;
@@ -134,7 +163,76 @@ static void handle_frame(const uint8_t *f, size_t len)
         /* "^D005NN": the MOD reply (00..06) or the PI reply (protocol number, 18) */
         int v = atoi(data);
         if (s_pending == CMD_PI || (s_pending == CMD_NONE && v > 9)) s_proto = v;
-        else s_mode_code = v;
+        else { s_mode_code = v; s_mode_us = esp_timer_get_time(); }
+        s_frames++;
+        s_pending = CMD_NONE;
+    } else if (commas >= PIRI_COUNT - 1 && commas <= PIRI_COUNT + 2) {
+        /* "^D088...": rated information = the settings (25 or 26 fields) */
+        char *p = data;
+        for (int i = 0; i < PIRI_COUNT; i++) {
+            char *comma = strchr(p, ',');
+            if (comma) *comma = 0;
+            s_piri[i] = atoi(p);
+            p = comma ? comma + 1 : p + strlen(p);
+        }
+        s_piri_have = true;
+        s_frames++;
+        s_pending = CMD_NONE;
+    } else if (commas == INV_WARNINGS) {
+        /* "^D037AA,B,...": fault code + 16 warning flags */
+        char *p = data;
+        uint32_t w = 0;
+        for (int i = 0; i <= INV_WARNINGS; i++) {
+            char *comma = strchr(p, ',');
+            if (comma) *comma = 0;
+            int v = atoi(p);
+            if (!i) s_fault = v;
+            else if (v) w |= 1u << (i - 1);
+            p = comma ? comma + 1 : p + strlen(p);
+        }
+        s_warn = w;
+        s_fws_us = esp_timer_get_time();
+        s_frames++;
+        s_pending = CMD_NONE;
+    } else if (commas == 2 && dl == 17) {
+        /* "^D020AAAAA,BBBBB,CCCCC": firmware versions */
+        char *p = data;
+        for (int i = 0; i < 3; i++) {
+            char *comma = strchr(p, ',');
+            if (comma) *comma = 0;
+            s_fw[i] = atoi(p);
+            p = comma ? comma + 1 : p + strlen(p);
+        }
+        s_frames++;
+        s_pending = CMD_NONE;
+    } else if (commas == INV_FLAGS && dl == 2 * INV_FLAGS + 1) {
+        /* "^D020A,B,C,D,E,F,G,H,I": enable / disable flags (same header as VFW) */
+        for (int i = 0; i < INV_FLAGS; i++) s_flag[i] = data[2 * i] - '0';
+        s_frames++;
+        s_pending = CMD_NONE;
+    } else if (commas == 0 && dl == 8) {
+        /* "^D011NNNNNNNN": an energy counter. Only ours (ET) is known: a program reading
+         * the inverter asks the days of a month (ED) for its chart, and a listener cannot
+         * see which day */
+        if (s_pending == CMD_ET) s_energy = (int32_t)atol(data);
+        s_frames++;
+        s_pending = CMD_NONE;
+    } else if (commas == 1 && dl == 9) {
+        /* "^D012HHMM,HHMM": ACCT or ACLT, told apart only by our own query */
+        if (s_pending == CMD_ACCT || s_pending == CMD_ACLT) {
+            int k = s_pending == CMD_ACCT ? 0 : 2;
+            s_actime[k] = atoi(data);
+            s_actime[k + 1] = atoi(data + 5);
+        }
+        s_frames++;
+        s_pending = CMD_NONE;
+    } else if (commas >= 3 && dl == (size_t)commas * 4 + 3) {
+        /* "^D034010,020,...": allowed charging currents; with 002 it is the AC list */
+        int v[16], n = 0;
+        for (char *p = data; *p && n < 16; p += 4) v[n++] = atoi(p);
+        bool ac = n && v[0] < 10;
+        memcpy(ac ? s_opt_ac : s_opt_max, v, sizeof(int) * (size_t)n);
+        if (ac) s_opt_ac_n = n; else s_opt_max_n = n;
         s_frames++;
         s_pending = CMD_NONE;
     } else if (crc_ok) {
@@ -375,6 +473,17 @@ static void sim_json(cJSON *o)
     }
 }
 
+/* "^Dnnn<data><crc><cr>" around any data (out: 128 bytes) */
+static size_t sim_wrap(char *out, const char *data)
+{
+    size_t len = (size_t)snprintf(out, 120, "^D%03u%s", (unsigned)(strlen(data) + 3), data);
+    uint16_t c = crc_pi((const uint8_t *)out, len);
+    out[len++] = (char)(c >> 8);
+    out[len++] = (char)(c & 0xFF);
+    out[len++] = '\r';
+    return len;
+}
+
 static size_t sim_mod_frame(char *out, int mod)
 {
     size_t len = (size_t)sprintf(out, "^D005%02d", mod);
@@ -441,6 +550,20 @@ static void inverter_task(void *arg)
             if (c->mode == INV_SIM) ESP_LOGI(TAG, "simulator on (no inverter needed)");
             if (c->mode == INV_REMOTE) ESP_LOGI(TAG, "frames from another board");
             s_rem_done = 0;
+            /* another source: nothing of the old one stays (settings, faults, counters) */
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            s_piri_have = false;
+            s_fault = -1;
+            s_warn = 0;
+            s_fws_us = s_mode_us = s_updated_us = 0;
+            s_mode_code = -1;
+            s_fw[0] = s_fw[1] = s_fw[2] = -1;
+            s_energy = -1;
+            for (int i = 0; i < INV_FLAGS; i++) s_flag[i] = -1;
+            for (int i = 0; i < 4; i++) s_actime[i] = -1;
+            s_opt_max_n = s_opt_ac_n = 0;
+            s_pv_at = 0;
+            xSemaphoreGive(s_lock);
             if (c->mode == INV_REMOTE && !s_rem) {
                 pkt_t *a = calloc(INV_PKT_KINDS, sizeof(pkt_t)), *b = calloc(INV_PKT_KINDS, sizeof(pkt_t));
                 if (a && b) {
@@ -472,8 +595,27 @@ static void inverter_task(void *arg)
                 int mod;
                 size_t n = sim_frame(f, &mod);
                 feed((const uint8_t *)f, n);            /* the same parser as for the COM port */
-                if (q++ % 6 == 0) {
+                uint32_t k = q++;
+                if (k % 6 == 0) {
                     n = sim_mod_frame(f, mod);
+                    feed((const uint8_t *)f, n);
+                }
+                if (k % 6 == 2) {
+                    /* faults / warnings: "line fail" while the simulated grid is off */
+                    n = sim_wrap(f, mod == 3 ? "00,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0" : "00,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
+                    feed((const uint8_t *)f, n);
+                }
+                if (k % 30 == 4) {   /* settings: a 5 kW 48 V unit like the real one */
+                    char d[100];
+                    snprintf(d, sizeof(d), "2200,227,2200,500,227,%04u,%04u,480,460,540,420,584,540,1,02,010,0,0,0,9,%u,0,0,0,1,00",
+                             (unsigned)(s_icfg.rated_va % 10000), (unsigned)(s_icfg.rated_va % 10000), s_icfg.feed_grid ? 1u : 0u);
+                    n = sim_wrap(f, d);
+                    feed((const uint8_t *)f, n);
+                }
+                if (k % 60 == 7) {
+                    n = sim_wrap(f, "05210,00000,00000");
+                    feed((const uint8_t *)f, n);
+                    n = sim_wrap(f, "1,1,0,1,1,1,0,1,2");
                     feed((const uint8_t *)f, n);
                 }
             }
@@ -483,10 +625,15 @@ static void inverter_task(void *arg)
                 next_query = now + (int64_t)interval * 1000;
                 /* PI (protocol id) first and then now and again until the inverter
                  * confirms PI18; MOD every 6th query, GS otherwise */
-                int cmd = (s_proto != 18 && q % 10 == 0) ? CMD_PI : (q % 6 == 3 ? CMD_MOD : CMD_GS);
+                /* GS mostly; MOD and FWS every 6th, the settings every 30th, firmware every 60th */
+                int cmd = (s_proto != 18 && q % 10 == 0) ? CMD_PI
+                        : q % 60 == 13 ? CMD_VFW : q % 60 == 23 ? CMD_ET : q % 60 == 43 ? CMD_FLAG
+                        : q % 120 == 33 ? CMD_ACCT : q % 120 == 93 ? CMD_ACLT : q % 30 == 1 ? CMD_PIRI
+                        : q % 6 == 3 ? CMD_MOD : q % 6 == 5 ? CMD_FWS : CMD_GS;
                 q++;
+                static const char *const QN[] = {"", "GS", "MOD", "PI", "FWS", "PIRI", "VFW", "FLAG", "ET", "ACCT", "ACLT"};
                 char f[16];
-                size_t n = make_query(f, cmd == CMD_PI ? "PI" : cmd == CMD_MOD ? "MOD" : "GS");
+                size_t n = make_query(f, QN[cmd]);
                 xSemaphoreTake(s_lock, portMAX_DELAY);
                 if (s_pending != CMD_NONE) s_no_reply++;   /* the previous query got no reply */
                 s_pending = cmd;
@@ -573,6 +720,25 @@ int inverter_battery_mv(void)
     return inverter_valid() ? s_gs[GS_BAT_V] * 100 : -1;
 }
 
+int inverter_piri(int field)
+{
+    return s_piri_have && field >= 0 && field < PIRI_COUNT ? s_piri[field] : -1;
+}
+
+static bool fresh(int64_t at)
+{
+    return at && s_icfg.mode != INV_OFF && esp_timer_get_time() - at < FRESH_US;
+}
+
+int inverter_fault(void) { return fresh(s_fws_us) ? s_fault : -1; }
+uint32_t inverter_warnings(void) { return fresh(s_fws_us) ? s_warn : 0; }
+int inverter_mode(void) { return fresh(s_mode_us) ? s_mode_code : -1; }
+int inverter_fw(int cpu) { return cpu >= 0 && cpu < 3 ? s_fw[cpu] : -1; }
+int inverter_flag(int i) { return i >= 0 && i < INV_FLAGS ? s_flag[i] : -1; }
+int inverter_ac_time(int which) { return which >= 0 && which < 4 ? s_actime[which] : -1; }
+float inverter_energy_total(void) { return s_energy < 0 ? -1 : (float)s_energy; }
+float inverter_pv_today(void) { return (float)(s_pv_wh / 1000.0); }
+
 static const char *mode_str(uint32_t m)
 {
     return m == INV_UART ? "uart" : m == INV_SIM ? "sim" : m == INV_REMOTE ? "remote" : "off";
@@ -636,8 +802,32 @@ cJSON *inverter_status_json(void)
         }
         cJSON_AddNumberToObject(d, "pv_w", s_gs[GS_PV1_W] + s_gs[GS_PV2_W]);
         cJSON_AddNumberToObject(d, "work_mode", s_mode_code);
+        if (fresh(s_fws_us)) {
+            cJSON_AddNumberToObject(d, "fault", s_fault);
+            cJSON_AddNumberToObject(d, "warnings", s_warn);
+        }
+        if (s_fw[0] >= 0) cJSON_AddNumberToObject(d, "fw_main", s_fw[0]);
+        if (s_energy >= 0) cJSON_AddNumberToObject(d, "energy_total_kwh", s_energy);
+        cJSON_AddNumberToObject(d, "pv_today_kwh", round(s_pv_wh) / 1000.0);
+        if (s_flag[0] >= 0) {
+            cJSON *fl = cJSON_AddArrayToObject(d, "flags");
+            for (int i = 0; i < INV_FLAGS; i++) cJSON_AddItemToArray(fl, cJSON_CreateNumber(s_flag[i]));
+        }
+        if (s_opt_max_n) cJSON_AddItemToObject(d, "max_chg_options", cJSON_CreateIntArray(s_opt_max, s_opt_max_n));
+        if (s_opt_ac_n) cJSON_AddItemToObject(d, "ac_chg_options", cJSON_CreateIntArray(s_opt_ac, s_opt_ac_n));
         cJSON_AddBoolToObject(d, "grid_ok", s_gs[GS_GRID_V] > 500);
         cJSON_AddStringToObject(d, "grid_flow", s_gs[GS_LINE_DIR] == 1 ? "import" : s_gs[GS_LINE_DIR] == 2 ? "export" : "none");
+    }
+    if (s_piri_have) {
+        static const char *const pn[PIRI_COUNT] = {
+            "in_v", "in_a", "out_v", "out_hz", "out_a", "out_va", "out_w", "bat_v", "recharge_v",
+            "redischarge_v", "cutoff_v", "bulk_v", "float_v", "bat_type", "ac_chg_a", "max_chg_a",
+            "in_range", "out_prio", "chg_prio", "parallel_max", "grid_tie", "topology", "out_model",
+            "solar_prio", "mppt_n",
+        };
+        static const uint8_t pt[PIRI_COUNT] = {1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+        cJSON *st = cJSON_AddObjectToObject(o, "settings");
+        for (int i = 0; i < PIRI_COUNT; i++) cJSON_AddNumberToObject(st, pn[i], pt[i] ? s_piri[i] / 10.0 : s_piri[i]);
     }
     xSemaphoreGive(s_lock);
     return o;

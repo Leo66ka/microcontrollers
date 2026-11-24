@@ -24,7 +24,7 @@
 #include "cJSON.h"
 
 #define MOD_MAX      24
-#define MOD_MAX_OUTS 32
+#define MOD_MAX_OUTS 96   /* the inverter has ~60 outputs */
 
 typedef enum {
     MOD_CHANNEL, MOD_SHEDDING, MOD_BUTTON, MOD_LOGIC, MOD_DELAY, MOD_PUMP, MOD_INVERTER,
